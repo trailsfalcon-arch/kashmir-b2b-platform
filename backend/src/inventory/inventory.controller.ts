@@ -1,0 +1,48 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Query,
+  UseGuards,
+  Param,
+  ParseUUIDPipe,
+} from '@nestjs/common';
+import { InventoryService } from './inventory.service';
+import { SetInventoryDto, CheckAvailabilityDto } from './dto';
+import { JwtAuthGuard, RolesGuard, VerifiedGuard } from '../common/guards';
+import { Roles, CurrentUser } from '../common/decorators';
+import { UserRole } from '../common/enums';
+
+@Controller('inventory')
+export class InventoryController {
+  constructor(private readonly inventoryService: InventoryService) {}
+
+  // ── Set inventory for date range (verified hotel owner) ──
+  @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard, VerifiedGuard)
+  @Roles(UserRole.HOTEL)
+  setInventory(@CurrentUser() user: any, @Body() setDto: SetInventoryDto) {
+    return this.inventoryService.setInventory(user.id, setDto);
+  }
+
+  // ── Get my inventory (hotel owner) ──
+  @Get('my-inventory/:roomTypeId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL)
+  getMyInventory(
+    @CurrentUser() user: any,
+    @Param('roomTypeId', ParseUUIDPipe) roomTypeId: string,
+    @Query('start_date') startDate: string,
+    @Query('end_date') endDate: string,
+  ) {
+    return this.inventoryService.getInventory(user.id, roomTypeId, startDate, endDate);
+  }
+
+  // ── Check availability (agents search) ──
+  @Get('availability')
+  @UseGuards(JwtAuthGuard)
+  checkAvailability(@Query() query: CheckAvailabilityDto) {
+    return this.inventoryService.checkAvailability(query);
+  }
+}
