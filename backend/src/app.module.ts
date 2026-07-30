@@ -1,3 +1,4 @@
+import { join } from 'path';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -45,7 +46,12 @@ import { AgentRatingsModule } from './agent-ratings/agent-ratings.module';
         password: configService.get<string>('database.password'),
         database: configService.get<string>('database.database'),
         autoLoadEntities: true,
-        synchronize: true,
+        // Read from database.config, which gates this on NODE_ENV. This used
+        // to be hardcoded `true`, which meant TypeORM would rewrite the schema
+        // on every boot — including in production. Schema changes go through
+        // migrations (npm run migration:generate / migration:run).
+        synchronize: configService.get<boolean>('database.synchronize') === true,
+        migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
         logging: configService.get<string>('app.environment') === 'development',
       }),
       inject: [ConfigService],
