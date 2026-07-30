@@ -218,7 +218,11 @@ export class BookingsService {
         });
       }
 
-      const platformFeePercent = Number(await this.settingsService.get('platform_fee_percent') || '5');
+      // Must not be `|| 5`: get() returns the number 0 for the seeded default,
+      // and `0 || 5` is 5 — which quietly docked every hotel 5% of every
+      // booking while the setting said the fee was off.
+      const configuredFeePercent = Number(await this.settingsService.get('platform_fee_percent'));
+      const platformFeePercent = Number.isFinite(configuredFeePercent) ? configuredFeePercent : 0;
       const platformFee = Math.round(agentRateTotal * platformFeePercent / 100 * 100) / 100;
       const hotelPayout = Math.round((agentRateTotal - platformFee) * 100) / 100;
 
@@ -236,16 +240,21 @@ export class BookingsService {
         check_out: dto.check_out,
         nights,
         rooms: dto.rooms,
-        adults: this.getAdultsForOccupancy(dto.occupancy_type) * dto.rooms,
-        children: childrenWithBed + childrenNoBed,
+        // These are per-room counts, matching how the charges above are
+        // computed (per-room rate × dto.rooms).
+        adults_per_room: this.getAdultsForOccupancy(dto.occupancy_type),
+        children_with_bed: childrenWithBed,
+        children_no_bed: childrenNoBed,
         infants,
         extra_beds: extraBeds,
         meal_plan: dto.meal_plan,
         occupancy_type: dto.occupancy_type,
         guest_name: dto.guest_name,
-        guest_email: dto.guest_email || null,
-        guest_phone: dto.guest_phone || null,
-        special_requests: dto.special_requests || null,
+        // undefined rather than null: TypeORM's DeepPartial rejects null, and
+        // an omitted column lands as NULL anyway.
+        guest_email: dto.guest_email ?? undefined,
+        guest_phone: dto.guest_phone,
+        special_requests: dto.special_requests ?? undefined,
         rate_per_room_night: baseRatePerRoomNight,
         standard_total: Math.round(standardTotal * 100) / 100,
         agent_rate_total: Math.round(agentRateTotal * 100) / 100,
@@ -253,15 +262,15 @@ export class BookingsService {
         extra_bed_total: Math.round(extraBedTotal * 100) / 100,
         child_charges_total: Math.round(childChargesTotal * 100) / 100,
         has_special_rate: hasSpecialRate,
-        rate_plan_id: ratePlanId,
-        rate_card_id: rateCardResult.rate_card_id,
+        rate_plan_id: ratePlanId ?? undefined,
+        rate_card_id: rateCardResult.rate_card_id ?? undefined,
         platform_fee: platformFee,
         hotel_payout: hotelPayout,
         price_breakdown: priceBreakdown,
         status: BookingStatus.HELD,
         payment_status: escrowEnabled ? PaymentStatus.UNPAID : PaymentStatus.NOT_REQUIRED,
         hold_expires_at: holdExpiresAt,
-      } as any);
+      });
 
       const savedBooking = await queryRunner.manager.save(booking);
       await queryRunner.commitTransaction();
@@ -364,7 +373,7 @@ export class BookingsService {
 
     booking.status = BookingStatus.CONFIRMED;
     booking.confirmed_at = new Date();
-    booking.hotel_notes = dto.hotel_notes || (null as any);
+    booking.hotel_notes = dto.hotel_notes ?? null;
 
     const saved = await this.bookingRepo.save(booking);
 

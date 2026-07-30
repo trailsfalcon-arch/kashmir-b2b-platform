@@ -84,10 +84,10 @@ export class Booking {
   guest_phone: string;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
-  guest_email: string;
+  guest_email: string | null;
 
   @Column({ type: 'text', nullable: true })
-  special_requests: string;
+  special_requests: string | null;
 
   // ═══════════════════════════════════════
   // 3-LAYER PRICING
@@ -110,6 +110,11 @@ export class Booking {
 
   @Column({ type: 'uuid', nullable: true })
   rate_plan_id: string | null;
+
+  // Which rate card priced this booking — the audit trail for the base rate,
+  // mirroring rate_plan_id above.
+  @Column({ type: 'uuid', nullable: true })
+  rate_card_id: string | null;
 
   // Layer 3: Final rate (after hotel spot discount)
   @Column({ type: 'decimal', precision: 12, scale: 2 })
@@ -168,7 +173,7 @@ export class Booking {
   cancellation_reason: string;
 
   @Column({ type: 'text', nullable: true })
-  hotel_notes: string;
+  hotel_notes: string | null;
 
   @Column({ type: 'timestamptz', nullable: true })
   checked_in_at: Date;
