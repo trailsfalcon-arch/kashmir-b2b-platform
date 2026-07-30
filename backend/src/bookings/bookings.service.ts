@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, LessThan } from 'typeorm';
+import { Repository, DataSource, EntityManager, LessThan } from 'typeorm';
 import { Booking } from './entities/booking.entity';
 import { Inventory } from '../inventory/entities/inventory.entity';
 import { RoomType } from '../room-types/entities/room-type.entity';
@@ -40,22 +40,25 @@ export class BookingsService {
     private readonly notifService: NotificationsService,
   ) {}
 
-  private async generateBookingRef(): Promise<string> {
+  // Allocated with a single atomic upsert against booking_ref_counters.
+  // Reading the last ref and adding one raced: two concurrent bookings
+  // computed the same number and one failed on the unique constraint.
+  // Runs on the booking's own transaction so an abandoned booking does not
+  // burn a reference.
+  private async generateBookingRef(manager: EntityManager): Promise<string> {
     const prefix = (await this.settingsService.get('booking_prefix')) || 'KBB';
     const year = new Date().getFullYear();
 
-    const lastBooking = await this.bookingRepo
-      .createQueryBuilder('b')
-      .where("b.booking_ref LIKE :prefix", { prefix: `${prefix}-${year}-%` })
-      .orderBy('b.created_at', 'DESC')
-      .getOne();
+    const rows = await manager.query(
+      `INSERT INTO booking_ref_counters ("year", "last_value")
+       VALUES ($1, 1)
+       ON CONFLICT ("year")
+       DO UPDATE SET "last_value" = booking_ref_counters."last_value" + 1
+       RETURNING "last_value"`,
+      [year],
+    );
 
-    let nextNum = 1;
-    if (lastBooking) {
-      const parts = lastBooking.booking_ref.split('-');
-      nextNum = parseInt(parts[2], 10) + 1;
-    }
-
+    const nextNum = Number(rows[0].last_value);
     return `${prefix}-${year}-${String(nextNum).padStart(5, '0')}`;
   }
 
@@ -229,7 +232,7 @@ export class BookingsService {
       const holdMinutes = bookingConfig.hold_duration_minutes;
       const holdExpiresAt = new Date(Date.now() + holdMinutes * 60 * 1000);
 
-      const bookingRef = await this.generateBookingRef();
+      const bookingRef = await this.generateBookingRef(queryRunner.manager);
 
       const booking = queryRunner.manager.create(Booking, {
         booking_ref: bookingRef,

@@ -123,8 +123,74 @@ export class AgentRatePlansService {
     standardRate: number,
     date?: string,
   ): Promise<{ rate: number; has_special_rate: boolean; rate_plan_id: string | null }> {
-    // Look for specific room type rate plan first
-    let ratePlan = await this.ratePlanRepo.findOne({
+    const ratePlan = await this.findApplicablePlan(agentId, hotelId, roomTypeId);
+    if (!ratePlan) {
+      return { rate: standardRate, has_special_rate: false, rate_plan_id: null };
+    }
+
+    // Default to today rather than skipping the check. When date was omitted
+    // the validity window was ignored entirely, so search quoted expired
+    // rate plans that the booking engine (which does pass a date) refused to
+    // honour — the price shown was not the price charged.
+    const effectiveDate = date ?? new Date().toISOString().split('T')[0];
+    if (!this.isPlanValidOn(ratePlan, effectiveDate)) {
+      return { rate: standardRate, has_special_rate: false, rate_plan_id: null };
+    }
+
+    return {
+      rate: this.applyPlan(ratePlan, standardRate),
+      has_special_rate: true,
+      rate_plan_id: ratePlan.id,
+    };
+  }
+
+  // Price a whole stay against one rate plan, evaluating validity per night.
+  // Fetches the plan once instead of once per night, which matters because
+  // search calls this inside a hotel × room-type loop.
+  async getAgentRatesForDates(
+    agentId: string,
+    hotelId: string,
+    roomTypeId: string,
+    standardRate: number,
+    dates: string[],
+  ): Promise<{
+    rates_by_date: { date: string; rate: number }[];
+    has_special_rate: boolean;
+    rate_plan_id: string | null;
+  }> {
+    const ratePlan = await this.findApplicablePlan(agentId, hotelId, roomTypeId);
+
+    if (!ratePlan) {
+      return {
+        rates_by_date: dates.map(date => ({ date, rate: standardRate })),
+        has_special_rate: false,
+        rate_plan_id: null,
+      };
+    }
+
+    let anyNightDiscounted = false;
+    const rates_by_date = dates.map(date => {
+      if (!this.isPlanValidOn(ratePlan, date)) {
+        return { date, rate: standardRate };
+      }
+      anyNightDiscounted = true;
+      return { date, rate: this.applyPlan(ratePlan, standardRate) };
+    });
+
+    return {
+      rates_by_date,
+      has_special_rate: anyNightDiscounted,
+      rate_plan_id: anyNightDiscounted ? ratePlan.id : null,
+    };
+  }
+
+  // Room-type-specific plan wins over the hotel-wide one (room_type_id IS NULL).
+  private async findApplicablePlan(
+    agentId: string,
+    hotelId: string,
+    roomTypeId: string,
+  ): Promise<AgentRatePlan | null> {
+    const specific = await this.ratePlanRepo.findOne({
       where: {
         hotel_id: hotelId,
         agent_id: agentId,
@@ -132,45 +198,30 @@ export class AgentRatePlansService {
         is_active: true,
       },
     });
+    if (specific) return specific;
 
-    // If no specific room type plan, check for hotel-wide plan (room_type_id IS NULL)
-    if (!ratePlan) {
-      ratePlan = await this.ratePlanRepo
-        .createQueryBuilder('rp')
-        .where('rp.hotel_id = :hotelId', { hotelId })
-        .andWhere('rp.agent_id = :agentId', { agentId })
-        .andWhere('rp.room_type_id IS NULL')
-        .andWhere('rp.is_active = true')
-        .getOne();
-    }
+    return this.ratePlanRepo
+      .createQueryBuilder('rp')
+      .where('rp.hotel_id = :hotelId', { hotelId })
+      .andWhere('rp.agent_id = :agentId', { agentId })
+      .andWhere('rp.room_type_id IS NULL')
+      .andWhere('rp.is_active = true')
+      .getOne();
+  }
 
-    if (!ratePlan) {
-      return { rate: standardRate, has_special_rate: false, rate_plan_id: null };
-    }
+  private isPlanValidOn(ratePlan: AgentRatePlan, date: string): boolean {
+    if (ratePlan.valid_from && date < ratePlan.valid_from) return false;
+    if (ratePlan.valid_to && date > ratePlan.valid_to) return false;
+    return true;
+  }
 
-    // Check validity dates
-    if (date) {
-      if (ratePlan.valid_from && date < ratePlan.valid_from) {
-        return { rate: standardRate, has_special_rate: false, rate_plan_id: null };
-      }
-      if (ratePlan.valid_to && date > ratePlan.valid_to) {
-        return { rate: standardRate, has_special_rate: false, rate_plan_id: null };
-      }
-    }
-
-    // Calculate agent rate
+  private applyPlan(ratePlan: AgentRatePlan, standardRate: number): number {
     let agentRate = standardRate;
-
     if (ratePlan.rate_type === RateType.DISCOUNT_PERCENT) {
       agentRate = standardRate * (1 - Number(ratePlan.discount_percent) / 100);
     } else if (ratePlan.rate_type === RateType.FLAT_RATE && ratePlan.flat_rate) {
       agentRate = Number(ratePlan.flat_rate);
     }
-
-    return {
-      rate: Math.round(agentRate * 100) / 100,
-      has_special_rate: true,
-      rate_plan_id: ratePlan.id,
-    };
+    return Math.round(agentRate * 100) / 100;
   }
 }

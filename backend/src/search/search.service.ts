@@ -202,7 +202,7 @@ export class SearchService {
     }
 
     if (dto.hotel_name) {
-      hotelQuery = hotelQuery.andWhere('LOWER(h.name) LIKE LOWER(:name)', {
+      hotelQuery = hotelQuery.andWhere('LOWER(h.hotel_name) LIKE LOWER(:name)', {
         name: `%${dto.hotel_name}%`,
       });
     }
@@ -310,19 +310,30 @@ export class SearchService {
             // ════════════════════════════════════════════════
             // LAYER 2: Agent-specific private rate on top
             // Hotel gave this specific agent a special deal
+            //
+            // Priced per night across the stay, the same way the booking
+            // engine prices it — a rate plan that expires mid-stay must not
+            // be advertised as covering every night.
             // ════════════════════════════════════════════════
-            const agentRateResult = await this.ratePlanService.getAgentRate(
+            const agentRateResult = await this.ratePlanService.getAgentRatesForDates(
               agentId,
               hotel.id,
               rt.id,
               standardRate,
+              dates,
             );
 
-            const agentRate = agentRateResult.rate;
+            const agentNightlyTotal = agentRateResult.rates_by_date.reduce(
+              (sum, night) => sum + night.rate,
+              0,
+            );
+            // Headline "per night" figure is the stay average, so that
+            // agent_rate_per_night × nights always reconciles with the total.
+            const agentRate = Math.round((agentNightlyTotal / nights) * 100) / 100;
 
             // Calculate totals
             const standardTotal = standardRate * dto.rooms * nights;
-            const agentTotal = agentRate * dto.rooms * nights;
+            const agentTotal = Math.round(agentNightlyTotal * dto.rooms * 100) / 100;
 
             // Apply price filters on agent rate
             if (dto.min_price && agentRate < dto.min_price) continue;
