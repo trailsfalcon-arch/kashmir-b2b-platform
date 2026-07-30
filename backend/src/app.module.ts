@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import databaseConfig from './config/database.config';
 import jwtConfig from './config/jwt.config';
@@ -49,6 +50,9 @@ import { AgentRatingsModule } from './agent-ratings/agent-ratings.module';
       }),
       inject: [ConfigService],
     }),
+    // Drives the booking hold-expiry job — without it, abandoned holds
+    // keep decrementing available_rooms forever.
+    ScheduleModule.forRoot(),
     // Core
     AuthModule,
     UsersModule,

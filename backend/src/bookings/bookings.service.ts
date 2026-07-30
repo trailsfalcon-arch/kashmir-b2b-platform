@@ -1,10 +1,12 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
   ConflictException,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, LessThan } from 'typeorm';
 import { Booking } from './entities/booking.entity';
@@ -20,6 +22,8 @@ import { CreateBookingDto, HotelConfirmBookingDto, CancelBookingDto } from './dt
 
 @Injectable()
 export class BookingsService {
+  private readonly logger = new Logger(BookingsService.name);
+
   constructor(
     @InjectRepository(Booking)
     private readonly bookingRepo: Repository<Booking>,
@@ -429,10 +433,39 @@ export class BookingsService {
       where: { id: bookingId, agent_id: agentId, status: BookingStatus.HELD },
     });
     if (!booking) throw new NotFoundException('Active hold not found');
+    if (!(await this.claimHeldBooking(booking.id))) {
+      throw new NotFoundException('Active hold not found');
+    }
     await this.releaseInventory(booking.room_type_id, booking.check_in, booking.check_out, booking.rooms);
-    booking.status = BookingStatus.EXPIRED;
-    await this.bookingRepo.save(booking);
     return { message: `Hold released for ${booking.booking_ref}` };
+  }
+
+  // Flip HELD → EXPIRED with the status in the WHERE clause, so only one
+  // caller can ever win. Returns false if someone else already claimed it —
+  // releasing inventory twice would silently inflate available_rooms.
+  private async claimHeldBooking(bookingId: string): Promise<boolean> {
+    const res = await this.bookingRepo
+      .createQueryBuilder()
+      .update(Booking)
+      .set({ status: BookingStatus.EXPIRED })
+      .where('id = :id', { id: bookingId })
+      .andWhere('status = :held', { held: BookingStatus.HELD })
+      .execute();
+    return !!res.affected;
+  }
+
+  // Runs on a timer because an expired hold that is never swept keeps the
+  // rooms out of inventory permanently.
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async expireHoldsJob(): Promise<void> {
+    try {
+      const { expired } = await this.expireHolds();
+      if (expired > 0) {
+        this.logger.log(`Released ${expired} expired hold(s)`);
+      }
+    } catch (err) {
+      this.logger.error(`Hold expiry sweep failed: ${(err as Error).message}`);
+    }
   }
 
   async markCheckIn(bookingId: string, hotelUserId: string): Promise<Booking> {
@@ -455,15 +488,19 @@ export class BookingsService {
   }
 
   async expireHolds(): Promise<{ expired: number }> {
-    const expired = await this.bookingRepo.find({
+    const candidates = await this.bookingRepo.find({
       where: { status: BookingStatus.HELD, hold_expires_at: LessThan(new Date()) },
     });
-    for (const b of expired) {
+
+    let expired = 0;
+    for (const b of candidates) {
+      // Claim before releasing, never the other way round — a concurrent
+      // sweep or a manual /system/expire-holds call must not double-credit.
+      if (!(await this.claimHeldBooking(b.id))) continue;
       await this.releaseInventory(b.room_type_id, b.check_in, b.check_out, b.rooms);
-      b.status = BookingStatus.EXPIRED;
-      await this.bookingRepo.save(b);
+      expired++;
     }
-    return { expired: expired.length };
+    return { expired };
   }
 
   private async releaseInventory(roomTypeId: string, checkIn: string, checkOut: string, rooms: number): Promise<void> {
