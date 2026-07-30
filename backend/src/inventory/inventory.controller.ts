@@ -9,14 +9,19 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
-import { SetInventoryDto, CheckAvailabilityDto } from './dto';
+import { SetInventoryDto } from './dto';
+import { SearchService } from '../search/search.service';
+import { SearchAvailabilityDto } from '../search/dto';
 import { JwtAuthGuard, RolesGuard, VerifiedGuard } from '../common/guards';
 import { Roles, CurrentUser } from '../common/decorators';
 import { UserRole } from '../common/enums';
 
 @Controller('inventory')
 export class InventoryController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(
+    private readonly inventoryService: InventoryService,
+    private readonly searchService: SearchService,
+  ) {}
 
   // ── Set inventory for date range (verified hotel owner) ──
   @Post()
@@ -52,13 +57,17 @@ export class InventoryController {
     return this.inventoryService.getInventory(user.id, roomTypeId, startDate, endDate);
   }
 
-  // ── Check availability (agents search) — now tier-aware ──
+  // ── Check availability (agents search) ──
+  // Delegates to SearchService so there is a single availability and pricing
+  // engine. The URL and response shape are unchanged for the agent SearchPage;
+  // guards now match /search/availability, which this is a projection of.
   @Get('availability')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, VerifiedGuard)
+  @Roles(UserRole.AGENT)
   checkAvailability(
     @CurrentUser() user: any,
-    @Query() query: CheckAvailabilityDto,
+    @Query() query: SearchAvailabilityDto,
   ) {
-    return this.inventoryService.checkAvailability(query, user.id);
+    return this.searchService.searchAvailabilityFlat(user.id, query);
   }
 }

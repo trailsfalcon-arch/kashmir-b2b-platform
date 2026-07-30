@@ -36,6 +36,8 @@ export interface RoomTypeResult {
   agent_total: number;
   nights: number;
   rooms_requested: number;
+  // Per-night agent rate across the stay (a rate plan may cover only part of it)
+  rates_by_date: { date: string; rate: number }[];
 }
 
 export interface HotelResult {
@@ -44,8 +46,15 @@ export interface HotelResult {
   description: string;
   address: string;
   city: string;
+  area: string;
   star_rating: number;
   contact_phone: string;
+  check_in_time: string;
+  check_out_time: string;
+  accommodation_type: string;
+  market_category: string;
+  cover_image_url: string;
+  platform_score: number;
   is_preferred: boolean;
   preferred_priority: number;
   preferred_notes: string | null;
@@ -151,8 +160,26 @@ export class SearchService {
       (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24),
     );
 
+    // ── Resolve agent's rate tier ──
+    // Resolved before the early returns so search_params has the same shape on
+    // every path; callers (and the flat projection) read nights and
+    // agent_rate_type off it unconditionally.
+    const agentRateType = await this.resolveAgentRateType(agentId);
+
+    const searchParams = {
+      city: dto.city,
+      check_in: dto.check_in,
+      check_out: dto.check_out,
+      nights: Math.max(nights, 0),
+      rooms: dto.rooms,
+      meal_plan: dto.meal_plan || 'all',
+      occupancy_type: dto.occupancy_type || 'all',
+      sort_by: dto.sort_by || 'price_asc',
+      agent_rate_type: agentRateType, // Show which tier was applied
+    };
+
     if (nights <= 0) {
-      return { search_params: dto, results_count: 0, preferred_count: 0, results: [] };
+      return { search_params: searchParams, results_count: 0, preferred_count: 0, results: [] };
     }
 
     // Build date array
@@ -162,9 +189,6 @@ export class SearchService {
       dates.push(current.toISOString().split('T')[0]);
       current.setDate(current.getDate() + 1);
     }
-
-    // ── Resolve agent's rate tier ──
-    const agentRateType = await this.resolveAgentRateType(agentId);
 
     // ── Get agent's preferred hotels for this city ──
     const preferredHotelIds = await this.prefService.getPreferredHotelIds(
@@ -216,7 +240,7 @@ export class SearchService {
     const hotels = await hotelQuery.getMany();
 
     if (hotels.length === 0) {
-      return { search_params: dto, results_count: 0, preferred_count: 0, results: [] };
+      return { search_params: searchParams, results_count: 0, preferred_count: 0, results: [] };
     }
 
     // ── For each hotel, find available room types with TIER-AWARE rates ──
@@ -360,6 +384,7 @@ export class SearchService {
               agent_total: agentTotal,
               nights,
               rooms_requested: dto.rooms,
+              rates_by_date: agentRateResult.rates_by_date,
             });
           }
         }
@@ -379,8 +404,15 @@ export class SearchService {
         description: hotel.description,
         address: hotel.address,
         city: hotel.city,
+        area: hotel.area,
         star_rating: hotel.star_rating,
         contact_phone: hotel.contact_phone,
+        check_in_time: hotel.check_in_time,
+        check_out_time: hotel.check_out_time,
+        accommodation_type: hotel.accommodation_type,
+        market_category: hotel.market_category,
+        cover_image_url: hotel.cover_image_url,
+        platform_score: hotel.platform_score,
         is_preferred: isPreferred,
         preferred_priority: prefData?.priority || 0,
         preferred_notes: prefData?.notes || null,
@@ -421,19 +453,96 @@ export class SearchService {
     const preferredCount = results.filter(r => r.is_preferred).length;
 
     return {
-      search_params: {
+      search_params: searchParams,
+      results_count: results.length,
+      preferred_count: preferredCount,
+      results,
+    };
+  }
+
+  // ═══════════════════════════════════════════════════════
+  // Flat projection of searchAvailability, kept for the agent
+  // SearchPage which expects one row per room type.
+  //
+  // This exists so there is only one availability engine. The previous
+  // second implementation (InventoryService.checkAvailability) priced every
+  // occupancy off double_rate and ignored the rate cards' availability
+  // flags, so it could quote a price the booking engine would not honour.
+  //
+  // searchAvailability may return several entries per room type (one per
+  // meal plan × occupancy). The agent picks meal plan and occupancy on the
+  // booking screen, not here, so this collapses to the cheapest option per
+  // room type and keeps the card list the same length as before.
+  // ═══════════════════════════════════════════════════════
+  async searchAvailabilityFlat(agentId: string, dto: SearchAvailabilityDto) {
+    const nested = await this.searchAvailability(agentId, dto);
+
+    const results = nested.results.flatMap(hotel => {
+      const cheapestPerRoomType = new Map<string, RoomTypeResult>();
+      for (const rt of hotel.room_types) {
+        // room_types is already sorted by agent rate ascending.
+        if (!cheapestPerRoomType.has(rt.room_type_id)) {
+          cheapestPerRoomType.set(rt.room_type_id, rt);
+        }
+      }
+
+      return [...cheapestPerRoomType.values()].map(rt => ({
+        hotel: {
+          id: hotel.hotel_id,
+          name: hotel.hotel_name,
+          city: hotel.city,
+          area: hotel.area,
+          star_rating: hotel.star_rating,
+          check_in_time: hotel.check_in_time,
+          check_out_time: hotel.check_out_time,
+          accommodation_type: hotel.accommodation_type,
+          market_category: hotel.market_category,
+          cover_image_url: hotel.cover_image_url,
+          platform_score: hotel.platform_score,
+          is_preferred: hotel.is_preferred,
+        },
+        room_type: {
+          id: rt.room_type_id,
+          name: rt.room_type_name,
+          max_adults: rt.max_occupancy,
+          max_children: 0,
+          meal_plan: rt.meal_plan,
+          base_price: rt.standard_rate_per_night,
+          amenities: rt.amenities,
+        },
+        availability: {
+          rooms_available: rt.min_available_rooms,
+          rooms_requested: rt.rooms_requested,
+          nights: rt.nights,
+          total_price: rt.agent_total,
+          price_per_night: rt.rates_by_date.map(n => ({
+            date: n.date,
+            price: n.rate,
+          })),
+        },
+        rate_info: {
+          agent_rate_type: nested.search_params.agent_rate_type,
+          applied_rate_type: rt.rate_type,
+          tier_rate_per_night: rt.standard_rate_per_night,
+          agent_rate_per_night: rt.agent_rate_per_night,
+          has_special_rate: rt.has_special_rate,
+          rate_source: rt.has_special_rate ? 'agent_rate_plan' : 'tier_rate_card',
+        },
+      }));
+    });
+
+    results.sort((a, b) => a.availability.total_price - b.availability.total_price);
+
+    return {
+      search: {
         city: dto.city,
         check_in: dto.check_in,
         check_out: dto.check_out,
-        nights,
         rooms: dto.rooms,
-        meal_plan: dto.meal_plan || 'all',
-        occupancy_type: dto.occupancy_type || 'all',
-        sort_by: dto.sort_by || 'price_asc',
-        agent_rate_type: agentRateType,  // Show which tier was applied
+        nights: nested.search_params.nights,
+        agent_rate_type: nested.search_params.agent_rate_type,
       },
       results_count: results.length,
-      preferred_count: preferredCount,
       results,
     };
   }
