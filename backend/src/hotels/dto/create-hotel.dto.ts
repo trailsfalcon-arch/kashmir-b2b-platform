@@ -4,10 +4,16 @@ import {
   IsOptional,
   IsNumber,
   IsArray,
+  IsIn,
   Min,
   Max,
   MaxLength,
 } from 'class-validator';
+
+const VALID_ACCOMMODATION_TYPES = [
+  'hotel', 'resort', 'houseboat', 'camp',
+  'guesthouse', 'homestay', 'villa', 'heritage', 'boutique', 'hostel',
+];
 
 export class CreateHotelDto {
   @IsString()
@@ -42,6 +48,12 @@ export class CreateHotelDto {
   @Max(5)
   @IsOptional()
   star_rating?: number;
+
+  // ═══ Accommodation Type ═══
+  @IsString()
+  @IsOptional()
+  @IsIn(VALID_ACCOMMODATION_TYPES)
+  accommodation_type?: string;
 
   @IsString()
   @IsOptional()

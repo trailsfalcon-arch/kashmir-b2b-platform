@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+/* ── Google Fonts ── */
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap');
+
+/* ═══════════════════════════════════════════════════
+   KASHMIR B2B — Design System
+   Warm, grounded, premium. Not generic AI blue-white.
+═══════════════════════════════════════════════════ */
+:root {
+  /* ── Brand Colors ── */
+  --primary:        #1a3a5c;   /* Dal Lake deep blue */
+  --primary-light:  #2d5986;   /* lighter blue for hover */
+  --primary-dark:   #0d2137;   /* deepest navy — sidebar bg */
+  --accent:         #c8963e;   /* Kashmiri saffron — intentional, not orange */
+  --accent-light:   #dba94f;   /* lighter saffron */
+  --accent-muted:   #f5edd9;   /* saffron tint — badge backgrounds */
+
+  /* ── Surfaces — warm cream, NOT cold slate ── */
+  --surface:        #faf8f5;   /* page background — warm cream */
+  --surface-alt:    #f2ede6;   /* card hover, alt row — warm */
+  --surface-card:   #ffffff;   /* card background */
+
+  /* ── Borders — warm stone, NOT blue-gray ── */
+  --border:         #e6ddd0;   /* standard border */
+  --border-strong:  #d4c8b8;   /* stronger divider */
+
+  /* ── Text — warm tones, NOT slate ── */
+  --text:           #1c1917;   /* near-black with warmth */
+  --text-secondary: #78716c;   /* warm taupe — NOT slate-500 */
+  --text-muted:     #a8998e;   /* very light labels */
+
+  /* ── Semantic ── */
+  --success:        #2d6a4f;   /* Chinar green */
+  --success-bg:     #edf7f2;
+  --warning:        #c2820a;   /* deeper amber — not Tailwind yellow */
+  --warning-bg:     #fef9ec;
+  --danger:         #b91c1c;
+  --danger-bg:      #fef2f2;
+  --info:           #1a3a5c;
+  --info-bg:        #eef3f9;
+
+  /* ── Shadows — use primary color tint, NOT black/8 ── */
+  --shadow-xs:  0 1px 2px rgba(13,33,55,0.06);
+  --shadow-sm:  0 1px 3px rgba(13,33,55,0.08), 0 1px 2px rgba(13,33,55,0.04);
+  --shadow-md:  0 4px 8px rgba(13,33,55,0.08), 0 2px 4px rgba(13,33,55,0.05);
+  --shadow-lg:  0 8px 24px rgba(13,33,55,0.10), 0 4px 8px rgba(13,33,55,0.06);
+  --shadow-xl:  0 20px 40px rgba(13,33,55,0.12), 0 8px 16px rgba(13,33,55,0.06);
+
+  /* ── Sidebar specific ── */
+  --sidebar-bg:       #0c1e2f;  /* richest deep navy */
+  --sidebar-border:   rgba(255,255,255,0.07);
+  --sidebar-text:     rgba(255,255,255,0.55);
+  --sidebar-text-active: #ffffff;
+  --sidebar-accent:   #c8963e;  /* saffron left-border for active */
+}
+
+/* ── Base Typography ── */
+body {
+  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  background: var(--surface);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Playfair Display for display headings — use class .font-display */
+.font-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+h1.page-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+/* ── Scrollbar — warm toned ── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* ── Card base — use instead of hardcoded bg-white rounded-xl border ── */
+.card {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.card-elevated {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+}
+
+/* ── Stat card — key metric display ── */
+.stat-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.stat-card:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+/* ── Badge system ── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.badge-primary  { background: var(--info-bg);    color: var(--primary); }
+.badge-accent   { background: var(--accent-muted); color: var(--accent); }
+.badge-success  { background: var(--success-bg);  color: var(--success); }
+.badge-warning  { background: var(--warning-bg);  color: var(--warning); }
+.badge-danger   { background: var(--danger-bg);   color: var(--danger); }
+
+/* ── Table ── */
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table th {
+  background: var(--surface-alt);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 10px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.data-table td {
+  padding: 13px 16px;
+  font-size: 13.5px;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+}
+.data-table tbody tr:hover { background: var(--surface-alt); }
+
+/* ── Input base ── */
+.input-base {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+  background: white;
+  font-size: 14px;
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.input-base:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(26,58,92,0.08);
+}
+.input-base::placeholder { color: var(--text-muted); }
+
+/* ── Button base ── */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 18px;
+  background: var(--primary);
+  color: white;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+  border: none;
+}
+.btn-primary:hover {
+  background: var(--primary-light);
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-accent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 18px;
+  background: var(--accent);
+  color: white;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  border: none;
+}
+.btn-accent:hover { background: var(--accent-light); }
+
+/* ── Toast overrides ── */
+.toast-success { background: var(--success) !important; }
+.toast-error   { background: var(--danger) !important; }
+
+/* ── Sidebar nav active indicator ── */
+.nav-item-active {
+  position: relative;
+  color: white !important;
+  background: rgba(255,255,255,0.08) !important;
+}
+.nav-item-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  background: var(--sidebar-accent);
+  border-radius: 0 3px 3px 0;
+}
+
+/* ── Subtle page section divider ── */
+.section-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}

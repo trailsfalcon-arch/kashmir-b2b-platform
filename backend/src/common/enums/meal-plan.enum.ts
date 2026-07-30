@@ -1,6 +1,6 @@
 export enum MealPlan {
-  EP = 'ep',   // European Plan (Room Only)
-  CP = 'cp',   // Continental Plan (Room + Breakfast)
-  MAP = 'map', // Modified American Plan (Room + Breakfast + Dinner)
-  AP = 'ap',   // American Plan (Room + All Meals)
+  EP = 'EP',   // European Plan — room only, no meals
+  CP = 'CP',   // Continental Plan — breakfast included
+  MAP = 'MAP', // Modified American Plan — breakfast + dinner
+  AP = 'AP',   // American Plan — all meals (breakfast + lunch + dinner)
 }

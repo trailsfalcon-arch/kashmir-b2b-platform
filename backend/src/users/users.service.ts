@@ -2,6 +2,7 @@ import {
   Injectable,
   ConflictException,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -51,8 +52,17 @@ export class UsersService {
         'password_hash',
         'role',
         'company_name',
+        'city',
+        'state',
+        'address',
+        'agent_type',
+        'home_state',
+        'destinations_served',
+        'subscribed_states',
         'is_verified',
         'is_active',
+        'verification_status',
+        'created_at',
       ],
     });
   }
@@ -95,5 +105,58 @@ export class UsersService {
   // ── Update last login timestamp ──
   async updateLastLogin(id: string): Promise<void> {
     await this.userRepository.update(id, { last_login_at: new Date() });
+  }
+
+  // ── List verified agents (for hotel preferred agents dropdown) ──
+  async findVerifiedAgents(): Promise<Partial<User>[]> {
+    return this.userRepository
+      .createQueryBuilder('user')
+      .where('user.role = :role', { role: 'agent' })
+      .andWhere('user.is_verified = true')
+      .andWhere('user.is_active = true')
+      .select([
+        'user.id',
+        'user.name',
+        'user.email',
+        'user.company_name',
+        'user.city',
+        'user.state',
+        'user.agent_type',
+        'user.home_state',
+      ])
+      .orderBy('user.company_name', 'ASC')
+      .getMany();
+  }
+
+  // ── Change password ──
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<{ message: string }> {
+    // Get user with password hash
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+      select: ['id', 'password_hash'],
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    // Verify current password
+    const isValid = await bcrypt.compare(currentPassword, user.password_hash);
+    if (!isValid) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+
+    // Hash new password
+    const salt = await bcrypt.genSalt(12);
+    const newHash = await bcrypt.hash(newPassword, salt);
+
+    // Update
+    await this.userRepository.update(userId, { password_hash: newHash });
+
+    return { message: 'Password changed successfully' };
   }
 }

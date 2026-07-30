@@ -26,6 +26,16 @@ export class HotelsController {
     return this.hotelsService.search(searchDto);
   }
 
+  // ── Discover hotels (agent dashboard feed) ──
+  // Returns curated sections: portal_choice, top_rated, hracc_rated,
+  // houseboats, resorts_and_camps, recently_added
+  @Get('discover')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AGENT)
+  discover() {
+    return this.hotelsService.discover();
+  }
+
   // ── Create hotel (verified hotel owners only) ──
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard, VerifiedGuard)
@@ -42,7 +52,31 @@ export class HotelsController {
     return this.hotelsService.findByUserId(user.id);
   }
 
+  // ── Hotel requests category upgrade ──
+  @Post('my-hotel/upgrade-request')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL)
+  async requestUpgrade(
+    @CurrentUser() user: any,
+    @Body('requested_category') requestedCategory: string,
+    @Body('reason') reason?: string,
+  ) {
+    const hotel = await this.hotelsService.findByUserId(user.id);
+    return this.hotelsService.requestCategoryUpgrade(hotel.id, user.id, requestedCategory, reason);
+  }
+
+  // ── Hotel views their upgrade requests ──
+  @Get('my-hotel/upgrade-requests')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL)
+  async getMyUpgradeRequests(@CurrentUser() user: any) {
+    const hotel = await this.hotelsService.findByUserId(user.id);
+    return this.hotelsService.getMyUpgradeRequests(hotel.id, user.id);
+  }
+
   // ── Get hotel by ID ──
+  // NOTE: keep this AFTER all named routes (/discover, /search, /my-hotel)
+  // to prevent UUID parse errors on named slugs
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   findOne(@Param('id', ParseUUIDPipe) id: string) {
@@ -59,6 +93,22 @@ export class HotelsController {
     @Body() updateHotelDto: UpdateHotelDto,
   ) {
     return this.hotelsService.update(id, user.id, updateHotelDto);
+  }
+
+  // ── Admin: Toggle Portal Choice badge ──
+  @Patch(':id/toggle-featured')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  togglePortalChoice(@Param('id', ParseUUIDPipe) id: string) {
+    return this.hotelsService.togglePortalChoice(id);
+  }
+
+  // ── Admin: Toggle Agents Choice badge ──
+  @Patch(':id/toggle-agents-choice')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  toggleAgentsChoice(@Param('id', ParseUUIDPipe) id: string) {
+    return this.hotelsService.toggleAgentsChoice(id);
   }
 
   // ── Admin: Get all hotels ──

@@ -7,18 +7,21 @@ export class RolesGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.get<UserRole[]>(
-      'roles',
+    // Read handler metadata first, then fall back to the controller class.
+    // Using getAllAndOverride (not get) is what makes class-level @Roles work —
+    // several controllers declare @Roles once on the class and nothing per-method.
+    const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>('roles', [
       context.getHandler(),
-    );
+      context.getClass(),
+    ]);
 
-    if (!requiredRoles) {
+    if (!requiredRoles || requiredRoles.length === 0) {
       return true; // No roles specified = accessible to all authenticated users
     }
 
     const request = context.switchToHttp().getRequest();
     const user = request.user;
 
-    return requiredRoles.includes(user.role);
+    return !!user && requiredRoles.includes(user.role);
   }
 }

@@ -9,6 +9,11 @@ import {
 } from 'typeorm';
 import { UserRole, VerificationStatus } from '../../common/enums';
 
+export enum AgentType {
+  LOCAL = 'local',
+  OUTBOUND = 'outbound',
+}
+
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
@@ -44,13 +49,33 @@ export class User {
   @Column({ type: 'varchar', length: 100, nullable: true })
   state: string;
 
+  // ── Agent-specific fields ──
+  @Column({
+    type: 'enum',
+    enum: AgentType,
+    nullable: true,
+  })
+  agent_type: AgentType;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  home_state: string;
+
+  @Column({ type: 'simple-array', nullable: true })
+  destinations_served: string[];
+
+  @Column({ type: 'simple-array', nullable: true })
+  subscribed_states: string[];
+
+  @Column({ type: 'smallint', default: 3 })
+  agent_tier: number; // 1=Preferred, 2=Local/DMC, 3=Outbound/Standard
+
+  // ── Common fields ──
   @Column({ type: 'boolean', default: false })
   is_verified: boolean;
 
   @Column({ type: 'boolean', default: true })
   is_active: boolean;
 
-  // ── Verification Fields ──
   @Column({
     type: 'enum',
     enum: VerificationStatus,
@@ -59,7 +84,7 @@ export class User {
   verification_status: VerificationStatus;
 
   @Column({ type: 'text', nullable: true })
-  verification_notes: string; // Admin can leave notes on why rejected
+  verification_notes: string;
 
   @Column({ type: 'timestamptz', nullable: true })
   verified_at: Date;
@@ -72,12 +97,4 @@ export class User {
 
   @UpdateDateColumn({ type: 'timestamptz' })
   updated_at: Date;
-
-  // ── Relations (activated as modules are built) ──
-
-  // @OneToOne(() => Hotel, (hotel) => hotel.user)
-  // hotel: Hotel;
-
-  // @OneToMany(() => Booking, (booking) => booking.agent)
-  // bookings: Booking[];
 }

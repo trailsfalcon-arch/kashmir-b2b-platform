@@ -4,6 +4,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import databaseConfig from './config/database.config';
 import jwtConfig from './config/jwt.config';
 import appConfig from './config/app.config';
+import emailConfig from './config/email.config';
+import cloudinaryConfig from './config/cloudinary.config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -11,17 +13,27 @@ import { UsersModule } from './users/users.module';
 import { VerificationModule } from './verification/verification.module';
 import { HotelsModule } from './hotels/hotels.module';
 import { RoomTypesModule } from './room-types/room-types.module';
+import { RoomTypeRatesModule } from './room-type-rates/room-type-rates.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { PlatformSettingsModule } from './platform-settings/platform-settings.module';
+import { AgentPreferencesModule } from './agent-preferences/agent-preferences.module';
+import { AgentRatePlansModule } from './agent-rate-plans/agent-rate-plans.module';
+import { BookingsModule } from './bookings/bookings.module';
+import { SearchModule } from './search/search.module';
+import { ReportsModule } from './reports/reports.module';
+import { AdminModule } from './admin/admin.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { EmailModule } from './email/email.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { UploadModule } from './upload/upload.module';
+import { AgentRatingsModule } from './agent-ratings/agent-ratings.module';
 
 @Module({
   imports: [
-    // ── Load environment variables ──
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [databaseConfig, jwtConfig, appConfig],
+      load: [databaseConfig, jwtConfig, appConfig, emailConfig, cloudinaryConfig],
     }),
-
-    // ── Database connection ──
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
@@ -37,17 +49,31 @@ import { InventoryModule } from './inventory/inventory.module';
       }),
       inject: [ConfigService],
     }),
-
-    // ── Feature Modules ──
+    // Core
     AuthModule,
     UsersModule,
     VerificationModule,
+    // Platform Config (Global)
+    PlatformSettingsModule,
+    // Business Logic
     HotelsModule,
     RoomTypesModule,
+    RoomTypeRatesModule,
     InventoryModule,
-    // BookingsModule,      ← Week 3
-    // TransactionsModule,  ← Week 3
-    // AdminModule,         ← Week 4
+    AgentPreferencesModule,
+    AgentRatePlansModule,
+    BookingsModule,
+    SearchModule,
+    ReportsModule,
+    // Platform Management
+    AdminModule,
+    NotificationsModule,
+    EmailModule,
+    ReviewsModule,
+    // File Upload
+    UploadModule,
+    // Trust & Ratings
+    AgentRatingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

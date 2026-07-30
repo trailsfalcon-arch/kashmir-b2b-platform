@@ -26,6 +26,19 @@ export class InventoryController {
     return this.inventoryService.setInventory(user.id, setDto);
   }
 
+  // ── Calendar view — get inventory for a room type + date range (hotel owner) ──
+  @Get('calendar')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL)
+  getCalendar(
+    @CurrentUser() user: any,
+    @Query('room_type_id') roomTypeId: string,
+    @Query('start_date') startDate: string,
+    @Query('end_date') endDate: string,
+  ) {
+    return this.inventoryService.getInventory(user.id, roomTypeId, startDate, endDate);
+  }
+
   // ── Get my inventory (hotel owner) ──
   @Get('my-inventory/:roomTypeId')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -39,10 +52,13 @@ export class InventoryController {
     return this.inventoryService.getInventory(user.id, roomTypeId, startDate, endDate);
   }
 
-  // ── Check availability (agents search) ──
+  // ── Check availability (agents search) — now tier-aware ──
   @Get('availability')
   @UseGuards(JwtAuthGuard)
-  checkAvailability(@Query() query: CheckAvailabilityDto) {
-    return this.inventoryService.checkAvailability(query);
+  checkAvailability(
+    @CurrentUser() user: any,
+    @Query() query: CheckAvailabilityDto,
+  ) {
+    return this.inventoryService.checkAvailability(query, user.id);
   }
 }

@@ -9,8 +9,11 @@ import { Repository, Between } from 'typeorm';
 import { Inventory } from './entities/inventory.entity';
 import { RoomType } from '../room-types/entities/room-type.entity';
 import { Hotel } from '../hotels/entities/hotel.entity';
+import { RoomTypeRate, RateType as RoomRateType } from '../room-type-rates/entities/room-type-rate.entity';
+import { User, AgentType } from '../users/entities/user.entity';
 import { SetInventoryDto, CheckAvailabilityDto } from './dto';
 import { HotelsService } from '../hotels/hotels.service';
+import { AgentRatePlansService } from '../agent-rate-plans/agent-rate-plans.service';
 
 export interface AvailabilityResult {
   hotel: {
@@ -38,6 +41,15 @@ export interface AvailabilityResult {
     total_price: number;
     price_per_night: { date: string; price: number }[];
   };
+  // Rate differentiation fields
+  rate_info: {
+    agent_rate_type: string;       // 'local' or 'outbound'
+    applied_rate_type: string;     // Which tier was actually used (could be fallback)
+    tier_rate_per_night: number;   // Rate from tier rate card
+    agent_rate_per_night: number;  // Final rate after agent-specific discount
+    has_special_rate: boolean;     // Agent has a private rate plan
+    rate_source: string;           // 'tier_rate_card' | 'agent_rate_plan' | 'base_price'
+  };
 }
 
 @Injectable()
@@ -49,8 +61,115 @@ export class InventoryService {
     private readonly roomTypeRepository: Repository<RoomType>,
     @InjectRepository(Hotel)
     private readonly hotelRepository: Repository<Hotel>,
+    @InjectRepository(RoomTypeRate)
+    private readonly rateCardRepo: Repository<RoomTypeRate>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
     private readonly hotelsService: HotelsService,
+    private readonly ratePlanService: AgentRatePlansService,
   ) {}
+
+  // ═══════════════════════════════════════════════════════
+  // Resolve which rate tier applies for this agent
+  // ═══════════════════════════════════════════════════════
+  private async resolveAgentRateType(agentId: string): Promise<RoomRateType> {
+    const user = await this.userRepo.findOne({
+      where: { id: agentId },
+      select: ['id', 'agent_type'],
+    });
+
+    if (!user || !user.agent_type) {
+      return RoomRateType.OUTBOUND; // Safe default — higher rates
+    }
+
+    switch (user.agent_type) {
+      case AgentType.LOCAL:
+        return RoomRateType.LOCAL;
+      case AgentType.OUTBOUND:
+        return RoomRateType.OUTBOUND;
+      default:
+        return RoomRateType.OUTBOUND;
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════
+  // Get the best rate for a room type based on agent tier
+  // Priority: Agent-specific rate > Tier rate card > Base price
+  // ═══════════════════════════════════════════════════════
+  private async resolveRate(
+    agentId: string,
+    hotelId: string,
+    roomTypeId: string,
+    mealPlan: string,
+    basePriceFromRoomType: number,
+    agentRateType: RoomRateType,
+  ): Promise<{
+    tierRate: number;
+    agentRate: number;
+    hasSpecialRate: boolean;
+    appliedRateType: string;
+    rateSource: string;
+  }> {
+    // Step 1: Try to find tier rate card matching agent's tier
+    let rateCard = await this.rateCardRepo.findOne({
+      where: {
+        room_type_id: roomTypeId,
+        meal_plan: mealPlan as any,
+        rate_type: agentRateType,
+        is_active: true,
+      },
+    });
+
+    let appliedRateType = agentRateType;
+
+    // Step 2: Fallback — if outbound and no outbound card, use local
+    if (!rateCard && agentRateType === RoomRateType.OUTBOUND) {
+      rateCard = await this.rateCardRepo.findOne({
+        where: {
+          room_type_id: roomTypeId,
+          meal_plan: mealPlan as any,
+          rate_type: RoomRateType.LOCAL,
+          is_active: true,
+        },
+      });
+      if (rateCard) {
+        appliedRateType = RoomRateType.LOCAL;
+      }
+    }
+
+    // Step 3: Get rate from tier card (use double_rate as default for search results)
+    let tierRate: number;
+    let rateSource: string;
+
+    if (rateCard) {
+      tierRate = Number(rateCard.double_rate) || Number(rateCard.single_rate);
+      rateSource = 'tier_rate_card';
+    } else {
+      // No rate card at all — fall back to room type base price
+      tierRate = Number(basePriceFromRoomType);
+      rateSource = 'base_price';
+    }
+
+    // Step 4: Check for agent-specific private rate on top
+    const agentRateResult = await this.ratePlanService.getAgentRate(
+      agentId,
+      hotelId,
+      roomTypeId,
+      tierRate,
+    );
+
+    if (agentRateResult.has_special_rate) {
+      rateSource = 'agent_rate_plan';
+    }
+
+    return {
+      tierRate,
+      agentRate: agentRateResult.rate,
+      hasSpecialRate: agentRateResult.has_special_rate,
+      appliedRateType: appliedRateType as string,
+      rateSource,
+    };
+  }
 
   async setInventory(userId: string, setDto: SetInventoryDto): Promise<{ message: string; count: number }> {
     const hotel = await this.hotelsService.findByUserId(userId);
@@ -65,8 +184,8 @@ export class InventoryService {
     const startDate = new Date(setDto.start_date);
     const endDate = new Date(setDto.end_date);
 
-    if (startDate >= endDate) {
-      throw new BadRequestException('Start date must be before end date');
+    if (startDate > endDate) {
+      throw new BadRequestException('Start date must be on or before end date');
     }
 
     if (startDate < new Date(new Date().toDateString())) {
@@ -135,7 +254,19 @@ export class InventoryService {
     });
   }
 
-  async checkAvailability(query: CheckAvailabilityDto) {
+  // ═══════════════════════════════════════════════════════════
+  // AVAILABILITY SEARCH — Now tier-aware
+  //
+  // Rate Resolution Priority:
+  //   1. Agent-specific private rate (AgentRatePlan)
+  //   2. Tier rate card (local/outbound from RoomTypeRate)
+  //   3. Base price from room type (last resort fallback)
+  //
+  // Local DMC agents → local rate cards (better prices)
+  // Outbound agents → outbound rate cards (standard B2B)
+  // If outbound rate not configured → falls back to local
+  // ═══════════════════════════════════════════════════════════
+  async checkAvailability(query: CheckAvailabilityDto, agentId?: string) {
     const checkIn = new Date(query.check_in);
     const checkOut = new Date(query.check_out);
     const nights = Math.ceil(
@@ -144,6 +275,12 @@ export class InventoryService {
 
     if (nights <= 0) {
       throw new BadRequestException('Check-out must be after check-in');
+    }
+
+    // Resolve agent's rate tier
+    let agentRateType: RoomRateType = RoomRateType.OUTBOUND;
+    if (agentId) {
+      agentRateType = await this.resolveAgentRateType(agentId);
     }
 
     const hotels = await this.hotelRepository
@@ -179,12 +316,41 @@ export class InventoryService {
         .getMany();
 
       if (inventory.length === nights) {
-        const totalPrice = inventory.reduce((sum, inv) => {
-          const nightPrice = inv.price_override
-            ? Number(inv.price_override)
-            : Number(rt.base_price);
-          return sum + nightPrice * query.rooms;
-        }, 0);
+        // ════════════════════════════════════════════════
+        // RATE DIFFERENTIATION — resolve tier-aware pricing
+        // ════════════════════════════════════════════════
+        let rateInfo = {
+          agent_rate_type: agentRateType as string,
+          applied_rate_type: agentRateType as string,
+          tier_rate_per_night: Number(rt.base_price),
+          agent_rate_per_night: Number(rt.base_price),
+          has_special_rate: false,
+          rate_source: 'base_price',
+        };
+
+        if (agentId) {
+          const resolved = await this.resolveRate(
+            agentId,
+            rt.hotel.id,
+            rt.id,
+            rt.meal_plan,
+            rt.base_price,
+            agentRateType,
+          );
+
+          rateInfo = {
+            agent_rate_type: agentRateType as string,
+            applied_rate_type: resolved.appliedRateType,
+            tier_rate_per_night: resolved.tierRate,
+            agent_rate_per_night: resolved.agentRate,
+            has_special_rate: resolved.hasSpecialRate,
+            rate_source: resolved.rateSource,
+          };
+        }
+
+        // Calculate total using resolved agent rate
+        const pricePerNight = rateInfo.agent_rate_per_night;
+        const totalPrice = pricePerNight * query.rooms * nights;
 
         results.push({
           hotel: {
@@ -212,9 +378,10 @@ export class InventoryService {
             total_price: Math.round(totalPrice * 100) / 100,
             price_per_night: inventory.map((inv) => ({
               date: inv.date,
-              price: inv.price_override || rt.base_price,
+              price: pricePerNight,
             })),
           },
+          rate_info: rateInfo,
         });
       }
     }
@@ -228,6 +395,7 @@ export class InventoryService {
         check_out: query.check_out,
         rooms: query.rooms,
         nights,
+        agent_rate_type: agentRateType,
       },
       results_count: results.length,
       results,
