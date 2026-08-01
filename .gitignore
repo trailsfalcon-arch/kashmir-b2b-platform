@@ -13,6 +13,11 @@ dist/
 build/
 .next/
 
+# Uploaded files — KYC/verification documents (GST, PAN, trade licence,
+# GPS office photos) and hotel media. Never commit these.
+uploads/
+backend/uploads/
+
 # Logs
 *.log
 npm-debug.log*
