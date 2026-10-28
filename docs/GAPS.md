@@ -23,6 +23,7 @@ Last reviewed: 2026-09-09, after the gap-closure pass on `week3-4-modules-and-se
 - Agent leaderboard, platform settings UI, admin bookings
 - Transport portal + agent transport search
 - Design rollout: every portal page on the shared PageHeader, card system and brand palette (2026-09-29)
+- KYC uploads and an old local DB password purged from git history with git filter-repo before the first push (2026-10-28). Rotate that DB password.
 - Transport jobs return a trimmed counterparty (no verification notes, login or invite metadata)
 - Preferred-hotel action on search; recently-added rail
 - React.lazy + index routes; 401 interceptor skips login
@@ -30,7 +31,6 @@ Last reviewed: 2026-09-09, after the gap-closure pass on `week3-4-modules-and-se
 
 ## Remaining (ops / later)
 
-- **Git history KYC** — files from `2f44584` remain in history. Purge with `git filter-repo` before adding a remote.
 - **Demo passwords** — default portal logins must not ship to production.
 - **Search still queries rate cards per room type** — inventory is batched; grouped SQL is optional until hotel count grows.
 - **No last-room concurrency test** — claim-on-confirm and claim-on-expire are in code; add a real DB race test before scale.
