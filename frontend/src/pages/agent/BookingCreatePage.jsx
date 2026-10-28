@@ -7,9 +7,10 @@ import Select from '../../components/Select';
 import platform from '../../config/platform';
 import {
   ArrowLeft, MapPin, Star, BedDouble, Calendar, Users,
-  Clock, CheckCircle2, User, Phone, Mail, MessageSquare
+  Clock, CheckCircle2, User, Phone, Mail, MessageSquare, ShieldCheck
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PageHeader from '../../components/PageHeader';
 
 const MEAL_PLANS = [
   { value: 'EP', label: 'EP — Room Only' },
@@ -48,7 +49,13 @@ export default function BookingCreatePage() {
       navigate('/agent/search');
       return;
     }
-    setSelected(JSON.parse(stored));
+    const parsed = JSON.parse(stored);
+    setSelected(parsed);
+    setForm(prev => ({
+      ...prev,
+      meal_plan: parsed.room_type?.meal_plan || parsed.meal_plan || parsed.rate_plan?.meal_plan || parsed.pricing?.meal_plan || 'EP',
+      occupancy_type: parsed.room_type?.occupancy_type || parsed.occupancy_type || parsed.rate_plan?.occupancy_type || parsed.pricing?.occupancy_type || 'double',
+    }));
   }, []);
 
   const handleSubmit = async (e) => {
@@ -76,7 +83,7 @@ export default function BookingCreatePage() {
 
       const res = await createBooking(payload);
       sessionStorage.removeItem('selectedRoom');
-      toast.success(`Booking created! Ref: ${res.data.booking_ref}`);
+      toast.success(`Booking hold created! Ref: ${res.data.booking_ref}`);
       navigate('/agent/bookings');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create booking');
@@ -99,13 +106,16 @@ export default function BookingCreatePage() {
         <ArrowLeft size={16} /> Back to search results
       </button>
 
-      <h1 className="text-2xl font-bold text-[var(--text)]">Create Booking</h1>
+      <PageHeader
+        eyebrow="New booking"
+        title="Create Booking"
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5">
         {/* Form */}
         <div className="space-y-5">
           {/* Hotel summary card */}
-          <div className="bg-white rounded-xl border border-[var(--border)] p-5">
+          <div className="card card-static p-5">
             <div className="flex items-start gap-3 mb-4">
               <div className="h-11 w-11 rounded-lg bg-[var(--primary)]/10 flex items-center justify-center flex-shrink-0">
                 <BedDouble size={20} className="text-[var(--primary)]" />
@@ -147,7 +157,7 @@ export default function BookingCreatePage() {
 
           {/* Guest Details */}
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="bg-white rounded-xl border border-[var(--border)] p-5">
+            <div className="card card-static p-5">
               <h3 className="text-sm font-semibold text-[var(--text)] mb-4 flex items-center gap-2">
                 <User size={16} className="text-[var(--primary)]" /> Guest Details
               </h3>
@@ -179,7 +189,7 @@ export default function BookingCreatePage() {
             </div>
 
             {/* Room Configuration */}
-            <div className="bg-white rounded-xl border border-[var(--border)] p-5">
+            <div className="card card-static p-5">
               <h3 className="text-sm font-semibold text-[var(--text)] mb-4 flex items-center gap-2">
                 <BedDouble size={16} className="text-[var(--primary)]" /> Room Configuration
               </h3>
@@ -239,7 +249,7 @@ export default function BookingCreatePage() {
             </div>
 
             {/* Special Requests */}
-            <div className="bg-white rounded-xl border border-[var(--border)] p-5">
+            <div className="card card-static p-5">
               <h3 className="text-sm font-semibold text-[var(--text)] mb-4 flex items-center gap-2">
                 <MessageSquare size={16} className="text-[var(--primary)]" /> Special Requests
               </h3>
@@ -264,7 +274,7 @@ export default function BookingCreatePage() {
 
         {/* Price Summary Sidebar */}
         <div className="space-y-4">
-          <div className="bg-white rounded-xl border border-[var(--border)] p-5 lg:sticky lg:top-20">
+          <div className="card card-static p-5 lg:sticky lg:top-20">
             <h3 className="text-sm font-semibold text-[var(--text)] mb-4">Price Summary</h3>
 
             <div className="space-y-3 mb-4">
@@ -280,6 +290,36 @@ export default function BookingCreatePage() {
                 <span className="text-[var(--text-secondary)]">Nights</span>
                 <span className="text-[var(--text)]">× {availability.nights}</span>
               </div>
+
+              {/* Dynamic Extra Charges */}
+              {(Number(form.extra_beds) > 0 || Number(form.children_with_bed) > 0 || Number(form.children_no_bed) > 0 || Number(form.infants) > 0) && (
+                <div className="border-t border-dashed border-[var(--border)] pt-2 space-y-1 text-xs text-[var(--text-secondary)]">
+                  {Number(form.extra_beds) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Extra Beds ({form.extra_beds} × {search.rooms} rms × {availability.nights} nts)</span>
+                      <span>+{platform.formatCurrency((Number(form.extra_beds) || 0) * (Number(room_type.extra_bed_charge ?? selected.extra_bed_charge ?? 0)) * search.rooms * availability.nights)}</span>
+                    </div>
+                  )}
+                  {Number(form.children_with_bed) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Child w/ Bed ({form.children_with_bed} × {search.rooms} rms × {availability.nights} nts)</span>
+                      <span>+{platform.formatCurrency((Number(form.children_with_bed) || 0) * (Number(room_type.child_with_bed_rate ?? selected.child_with_bed_rate ?? 0)) * search.rooms * availability.nights)}</span>
+                    </div>
+                  )}
+                  {Number(form.children_no_bed) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Child no Bed ({form.children_no_bed} × {search.rooms} rms × {availability.nights} nts)</span>
+                      <span>+{platform.formatCurrency((Number(form.children_no_bed) || 0) * (Number(room_type.child_no_bed_rate ?? selected.child_no_bed_rate ?? 0)) * search.rooms * availability.nights)}</span>
+                    </div>
+                  )}
+                  {Number(form.infants) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Infants ({form.infants} × {search.rooms} rms × {availability.nights} nts)</span>
+                      <span>+{platform.formatCurrency((Number(form.infants) || 0) * (Number(room_type.infant_rate ?? selected.infant_rate ?? 0)) * search.rooms * availability.nights)}</span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Per-night breakdown */}
               {availability.price_per_night?.length > 0 && (
@@ -299,13 +339,20 @@ export default function BookingCreatePage() {
 
             <div className="border-t border-[var(--border)] pt-3">
               <div className="flex justify-between">
-                <span className="text-base font-semibold text-[var(--text)]">Total</span>
+                <span className="text-base font-semibold text-[var(--text)]">Estimated Total</span>
                 <span className="text-xl font-bold text-[var(--text)]">
-                  {platform.formatCurrency(availability.total_price)}
+                  {platform.formatCurrency(
+                    Number(availability.total_price || 0) +
+                    (((Number(form.extra_beds) || 0) * Number(room_type.extra_bed_charge ?? selected.extra_bed_charge ?? 0) +
+                      (Number(form.children_with_bed) || 0) * Number(room_type.child_with_bed_rate ?? selected.child_with_bed_rate ?? 0) +
+                      (Number(form.children_no_bed) || 0) * Number(room_type.child_no_bed_rate ?? selected.child_no_bed_rate ?? 0) +
+                      (Number(form.infants) || 0) * Number(room_type.infant_rate ?? selected.infant_rate ?? 0)) *
+                      search.rooms * availability.nights)
+                  )}
                 </span>
               </div>
               <p className="text-[11px] text-[var(--text-secondary)] mt-1">
-                Final price may vary based on meal plan and occupancy selection
+                Final total confirmed upon booking hold
               </p>
             </div>
           </div>

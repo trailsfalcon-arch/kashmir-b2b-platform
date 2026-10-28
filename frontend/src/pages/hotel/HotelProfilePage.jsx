@@ -21,6 +21,17 @@ import {
   Gauge, Info, ChevronDown, ChevronRight, ArrowUpDown,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import {
+  Bed as AmBed, ForkKnife as AmDining, SwimmingPool as AmPool, Bell as AmBell,
+  ShieldCheck as AmSafety, Wheelchair as AmAccess, Car as AmParking, Leaf as AmEco,
+  CheckCircle as AmDefault,
+} from '@phosphor-icons/react';
+
+// Amenity category icons. Replaces the emoji that used to render here.
+const AMENITY_ICONS = {
+  room: AmBed, dining: AmDining, recreation: AmPool, services: AmBell,
+  safety: AmSafety, accessibility: AmAccess, parking: AmParking, eco: AmEco,
+};
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -40,6 +51,7 @@ function MapClickHandler({ onMapClick }) {
 }
 import { uploadImage, uploadImages } from '../../api/upload';
 import * as echarts from 'echarts';
+import PageHeader from '../../components/PageHeader';
 
 const SECTION_ICONS = {
   details: Hotel,
@@ -130,11 +142,11 @@ export default function HotelProfilePage() {
           lineStyle: {
             width: 20,
             color: [
-              [0.2, '#ef4444'],
-              [0.4, '#f59e0b'],
-              [0.6, '#3b82f6'],
-              [0.8, '#8b5cf6'],
-              [1, '#10b981'],
+              [0.2, '#c93a4e'],
+              [0.4, '#d9a22c'],
+              [0.6, '#466897'],
+              [0.8, '#466897'],
+              [1, '#3a8563'],
             ],
           },
         },
@@ -143,21 +155,21 @@ export default function HotelProfilePage() {
           length: '55%',
           width: 8,
           offsetCenter: [0, '-10%'],
-          itemStyle: { color: '#1e3a5f' },
+          itemStyle: { color: '#16365c' },
         },
         axisTick: { distance: -20, length: 6, lineStyle: { color: '#fff', width: 1.5 } },
         splitLine: { distance: -22, length: 20, lineStyle: { color: '#fff', width: 2.5 } },
         axisLabel: {
-          color: '#6b7280',
+          color: '#6e675f',
           distance: -12,
           fontSize: 10,
           formatter: (v) => {
             if (v === 0) return '';
-            if (v === 1) return '1★';
-            if (v === 2) return '2★';
-            if (v === 3) return '3★';
-            if (v === 4) return '4★';
-            if (v === 5) return '5★';
+            if (v === 1) return '1';
+            if (v === 2) return '2';
+            if (v === 3) return '3';
+            if (v === 4) return '4';
+            if (v === 5) return '5';
             return '';
           },
         },
@@ -165,7 +177,7 @@ export default function HotelProfilePage() {
           offsetCenter: [0, '10%'],
           fontSize: 12,
           fontWeight: 600,
-          color: '#374151',
+          color: '#4a443e',
         },
         detail: {
           fontSize: 28,
@@ -173,7 +185,7 @@ export default function HotelProfilePage() {
           offsetCenter: [0, '-25%'],
           valueAnimation: true,
           formatter: (v) => v.toFixed(1),
-          color: '#1e3a5f',
+          color: '#16365c',
         },
         data: [{ value: score.score, name: suggestedLabel }],
       }],
@@ -222,6 +234,7 @@ export default function HotelProfilePage() {
         accessible_rooms: res.data.accessible_rooms || 0,
         geo_verification_photos: res.data.geo_verification_photos || [],
         verification_documents: res.data.verification_documents || [],
+        outbound_visible: res.data.outbound_visible !== false,
       });
     } catch (err) {
       if (err.response?.status !== 404) toast.error('Failed to load profile');
@@ -289,6 +302,7 @@ export default function HotelProfilePage() {
           market_category: form.market_category,
           hotel_category: form.hotel_category || undefined,
           amenities: form.amenities.split(',').map(a => a.trim()).filter(Boolean),
+          outbound_visible: form.outbound_visible !== false,
         };
       } else if (section === 'property') {
         payload = {
@@ -302,12 +316,8 @@ export default function HotelProfilePage() {
           accessible_rooms: Number(form.accessible_rooms) || 0,
         };
       } else if (section === 'amenities') {
-        const scoreResult = calculatePlatformScore({ ...hotel, ...form });
         payload = {
           amenities_structured: form.amenities_structured,
-          platform_score: scoreResult.score,
-          platform_score_breakdown: scoreResult.breakdown,
-          platform_category: getSuggestedFullCategory(scoreResult.score),
         };
       } else if (section === 'verification') {
         payload = {
@@ -363,7 +373,9 @@ export default function HotelProfilePage() {
     try {
       const { data } = await getMyUpgradeRequests();
       setUpgradeRequests(data);
-    } catch (e) {}
+    } catch {
+      // Upgrade history is supplementary and can be retried on the next load.
+    }
   };
 
   const handleSubmitUpgrade = async () => {
@@ -416,12 +428,13 @@ export default function HotelProfilePage() {
   if (!hotel) {
     return (
       <div className="max-w-2xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Create Hotel Profile</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Set up your property to start receiving bookings</p>
-        </div>
-        <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
-          <div className="bg-gradient-to-r from-[#1a1a2e] to-[#0f3460] px-6 py-6">
+        <PageHeader
+          eyebrow="Onboarding"
+          title="Create Hotel Profile"
+          description="Set up your property to start receiving bookings"
+        />
+        <div className="card card-static overflow-hidden">
+          <div className="bg-gradient-to-r from-[#071526] to-[#16365c] px-6 py-6">
             <div className="flex items-center gap-3">
               <div className="h-12 w-12 rounded-xl bg-white/10 flex items-center justify-center">
                 <Hotel size={24} className="text-white" />
@@ -483,14 +496,15 @@ export default function HotelProfilePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[var(--text)]">Hotel Profile</h1>
-        <p className="text-sm text-[var(--text-secondary)]">Manage your property details, amenities, policies, and media</p>
-      </div>
+      <PageHeader
+        eyebrow="Your property"
+        title="Hotel Profile"
+        description="Manage your property details, amenities, policies, and media"
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-5">
         {/* Section Nav */}
-        <div className="bg-white rounded-xl border border-[var(--border)] p-3 h-fit lg:sticky lg:top-20">
+        <div className="card card-static p-3 h-fit lg:sticky lg:top-20">
           {SECTIONS.map(s => {
             const Icon = SECTION_ICONS[s.id];
             const isActive = activeSection === s.id;
@@ -521,7 +535,7 @@ export default function HotelProfilePage() {
         <div>
           {/* ── Hotel Details ── */}
           {activeSection === 'details' && (
-            <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+            <div className="card card-static overflow-hidden">
               <div className="px-6 py-4 border-b border-[var(--border)]">
                 <h2 className="text-lg font-semibold text-[var(--text)]">Hotel Details</h2>
                 <p className="text-xs text-[var(--text-secondary)]">Basic information about your property</p>
@@ -532,6 +546,10 @@ export default function HotelProfilePage() {
                   <input type="text" value={form.hotel_name} onChange={e => setForm(f => ({ ...f, hotel_name: e.target.value }))}
                     className="w-full px-4 py-2.5 rounded-lg border border-[var(--border)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
                 </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={form.outbound_visible !== false} onChange={e => setForm(f => ({ ...f, outbound_visible: e.target.checked }))} />
+                  Visible to outbound agents
+                </label>
 
                 {/* ═══ Accommodation Type (what the property IS) ═══ */}
                 <div className="border border-[var(--border)] rounded-xl overflow-hidden">
@@ -757,7 +775,7 @@ export default function HotelProfilePage() {
 
           {/* ── Property Info ── */}
           {activeSection === 'property' && (
-            <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+            <div className="card card-static overflow-hidden">
               <div className="px-6 py-4 border-b border-[var(--border)]">
                 <h2 className="text-lg font-semibold text-[var(--text)]">Property Information</h2>
                 <p className="text-xs text-[var(--text-secondary)]">Physical details about your property</p>
@@ -833,7 +851,7 @@ export default function HotelProfilePage() {
           {activeSection === 'amenities' && (
             <div className="space-y-4">
               {/* Live Gauge + Stats */}
-              <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+              <div className="card card-static overflow-hidden">
                 <div className="flex items-center">
                   {/* Gauge */}
                   <div className="w-[220px] flex-shrink-0">
@@ -888,16 +906,16 @@ export default function HotelProfilePage() {
 
               {AMENITY_CATEGORIES.map(category => {
                 const selected = form.amenities_structured?.[category.id] || [];
-                const categoryIcon = {
-                  room: '🛏️', dining: '🍽️', recreation: '🏊', services: '🔔',
-                  safety: '🛡️', accessibility: '♿', parking: '🅿️', eco: '🌿',
-                }[category.id] || '✓';
+                const CategoryIcon = AMENITY_ICONS[category.id] || AmDefault;
 
                 return (
-                  <div key={category.id} className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+                  <div key={category.id} className="card card-static overflow-hidden">
                     <div className="px-6 py-3 border-b border-[var(--border)] flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="text-lg">{categoryIcon}</span>
+                        <span className="h-8 w-8 rounded-[10px] grid place-items-center flex-shrink-0"
+                              style={{ background: 'var(--accent-muted)', border: '1px solid rgba(200,150,62,0.22)' }}>
+                          <CategoryIcon size={16} weight="duotone" className="text-[var(--accent-text)]" />
+                        </span>
                         <h3 className="text-sm font-semibold text-[var(--text)]">{category.label}</h3>
                       </div>
                       <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
@@ -933,8 +951,8 @@ export default function HotelProfilePage() {
           {/* ── Platform Rating ── */}
           {activeSection === 'rating' && (
             <div className="space-y-4">
-              <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
-                <div className="bg-gradient-to-r from-[#1a1a2e] to-[#0f3460] px-6 py-6">
+              <div className="card card-static overflow-hidden">
+                <div className="bg-gradient-to-r from-[#071526] to-[#16365c] px-6 py-6">
                   <h2 className="text-lg font-bold text-white mb-1">Platform Assessment</h2>
                   <p className="text-white/50 text-sm">Auto-calculated based on your amenities, property details, and profile completeness</p>
                 </div>
@@ -1011,7 +1029,7 @@ export default function HotelProfilePage() {
 
           {/* ── Location ── */}
           {activeSection === 'location' && (
-            <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+            <div className="card card-static overflow-hidden">
               <div className="px-6 py-4 border-b border-[var(--border)]">
                 <h2 className="text-lg font-semibold text-[var(--text)]">Location</h2>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">Click on the map to drop a pin, or type coordinates manually</p>
@@ -1102,7 +1120,7 @@ export default function HotelProfilePage() {
 
           {/* ── Policies ── */}
           {activeSection === 'policies' && (
-            <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+            <div className="card card-static overflow-hidden">
               <div className="px-6 py-4 border-b border-[var(--border)]">
                 <h2 className="text-lg font-semibold text-[var(--text)]">Check-in/out & Policies</h2>
               </div>
@@ -1144,7 +1162,7 @@ export default function HotelProfilePage() {
 
           {/* ── Media ── */}
           {activeSection === 'media' && (
-            <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+            <div className="card card-static overflow-hidden">
               <div className="px-6 py-4 border-b border-[var(--border)]">
                 <h2 className="text-lg font-semibold text-[var(--text)]">Photos & Videos</h2>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">Upload photos directly or paste image URLs. Max 10MB per image.</p>
@@ -1360,7 +1378,7 @@ export default function HotelProfilePage() {
               </div>
 
               {/* Geo-tagged verification photos */}
-              <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+              <div className="card card-static overflow-hidden">
                 <div className="px-6 py-4 border-b border-[var(--border)]">
                   <h2 className="text-sm font-semibold text-[var(--text)]">Geo-tagged Property Photos</h2>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
@@ -1421,7 +1439,7 @@ export default function HotelProfilePage() {
               </div>
 
               {/* NOC / License Documents */}
-              <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+              <div className="card card-static overflow-hidden">
                 <div className="px-6 py-4 border-b border-[var(--border)]">
                   <h2 className="text-sm font-semibold text-[var(--text)]">Operating Licenses & NOC Documents</h2>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
@@ -1512,7 +1530,7 @@ export default function HotelProfilePage() {
           {/* ── Account Settings ── */}
           {activeSection === 'account' && (
             <div className="space-y-5">
-              <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+              <div className="card card-static overflow-hidden">
                 <div className="px-6 py-4 border-b border-[var(--border)]">
                   <h2 className="text-lg font-semibold text-[var(--text)]">Account Information</h2>
                 </div>
@@ -1532,7 +1550,7 @@ export default function HotelProfilePage() {
                   </div>
                 </div>
               </div>
-              <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+              <div className="card card-static overflow-hidden">
                 <div className="px-6 py-4 border-b border-[var(--border)]">
                   <h2 className="text-lg font-semibold text-[var(--text)]">Change Password</h2>
                 </div>
@@ -1561,7 +1579,7 @@ export default function HotelProfilePage() {
       {showUpgradeModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[1000] p-4">
           <div className="bg-white rounded-2xl w-[480px] max-w-full overflow-hidden">
-            <div className="bg-gradient-to-r from-[#1a1a2e] to-[#0f3460] px-6 py-4">
+            <div className="bg-gradient-to-r from-[#071526] to-[#16365c] px-6 py-4">
               <h3 className="text-white font-bold text-lg">Request Category Upgrade</h3>
               <p className="text-white/50 text-sm">Submit a request to change your hotel classification</p>
             </div>

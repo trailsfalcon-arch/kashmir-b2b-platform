@@ -5,7 +5,9 @@ import { discoverHotels } from '../../api/search';
 import { useAuth } from '../../contexts/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import { GlassCard } from '../../components/common/Fx';
 import platform from '../../config/platform';
+import { MARKET_CATEGORIES } from '../../config/hotelConfig';
 
 import {
   MagnifyingGlass, ClipboardText, CalendarBlank,
@@ -31,13 +33,10 @@ function formatDateShort(dateStr) {
 }
 
 // Market category color map
-const CATEGORY_COLORS = {
-  budget:   { bg: '#f3f4f6', color: '#6b7280' },
-  standard: { bg: '#fef3c7', color: '#92400e' },
-  deluxe:   { bg: '#dbeafe', color: '#1e40af' },
-  premium:  { bg: '#ede9fe', color: '#5b21b6' },
-  luxury:   { bg: '#fef3c7', color: '#b45309' },
-};
+// Derived from the single category ladder in hotelConfig, so chips match everywhere.
+const CATEGORY_COLORS = Object.fromEntries(
+  MARKET_CATEGORIES.map((c) => [c.value, { bg: c.bg, color: c.color }]),
+);
 
 // Accommodation type icon map
 const TYPE_ICONS = {
@@ -57,122 +56,147 @@ const TYPE_ICONS = {
 function HotelCard({ hotel, onClick }) {
   const catInfo = CATEGORY_COLORS[hotel.market_category] || CATEGORY_COLORS.standard;
   const TypeIcon = TYPE_ICONS[hotel.accommodation_type] || TYPE_ICONS.default;
+  const hasPhoto = Boolean(hotel.cover_image_url);
+
+  // Cap the badge stack at two so it never covers the image.
+  const badges = [
+    hotel.is_featured && { key: 'choice', label: 'Choice', Icon: Sparkle, cls: 'badge-saffron-glow' },
+    hotel.agents_choice && { key: 'agents', label: 'Agents', Icon: Medal, cls: 'badge-navy-glow' },
+    hotel.hracc_verified && { key: 'hracc', label: 'HRACC', Icon: SealCheck, cls: 'badge-emerald-glow' },
+  ].filter(Boolean);
+  const shown = badges.slice(0, 2);
+  const overflow = badges.length - shown.length;
 
   return (
-    <button
+    <GlassCard
+      as="button"
+      surface="card"
+      conic
       onClick={onClick}
-      className="text-left rounded-xl overflow-hidden transition-all group flex-shrink-0"
-      style={{
-        width: '220px',
-        background: 'white',
-        border: '1px solid var(--border)',
-        boxShadow: 'var(--shadow-sm)',
-      }}
-      onMouseEnter={e => {
-        e.currentTarget.style.boxShadow = 'var(--shadow-md)';
-        e.currentTarget.style.transform = 'translateY(-2px)';
-      }}
-      onMouseLeave={e => {
-        e.currentTarget.style.boxShadow = 'var(--shadow-sm)';
-        e.currentTarget.style.transform = 'none';
-      }}
+      className="text-left overflow-hidden group flex-shrink-0 hover-lift"
+      style={{ width: '248px' }}
     >
-      {/* Image / placeholder */}
-      <div
-        className="relative"
-        style={{
-          height: '120px',
-          background: hotel.cover_image_url
-            ? `url(${hotel.cover_image_url}) center/cover no-repeat`
-            : 'linear-gradient(135deg, var(--primary-dark), var(--primary))',
-        }}
-      >
-        {!hotel.cover_image_url && (
-          <div className="absolute inset-0 flex items-center justify-center opacity-20">
-            <TypeIcon size={36} color="white" weight="thin" />
+      {/* ── Media ── */}
+      <div className="relative overflow-hidden" style={{ height: '156px' }}>
+        {hasPhoto ? (
+          <div
+            className="w-full h-full transition-transform duration-[600ms] ease-out group-hover:scale-[1.08]"
+            style={{ background: `url(${hotel.cover_image_url}) center/cover no-repeat` }}
+          />
+        ) : (
+          /* No photo is the common case, so make it a designed state
+             rather than an empty box: navy ground, woven mesh, gold bloom. */
+          <div className="w-full h-full relative zaal-gradient-navy transition-transform duration-[600ms] ease-out group-hover:scale-[1.06]">
+            <div className="absolute inset-0 zaal-mesh opacity-80" />
+            <div
+              className="morph-blob absolute"
+              style={{
+                width: '150px', height: '150px', right: '-40px', top: '-38px',
+                background: 'radial-gradient(circle, rgba(200,150,62,0.42) 0%, transparent 68%)',
+              }}
+            />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <TypeIcon
+                size={46}
+                weight="light"
+                style={{ color: 'rgba(200,150,62,0.72)', filter: 'drop-shadow(0 4px 14px rgba(200,150,62,0.35))' }}
+              />
+            </div>
           </div>
         )}
-        {/* Badges overlay */}
-        <div className="absolute top-2 left-2 flex gap-1 flex-wrap">
-          {hotel.is_featured && (
-            <span
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
-              style={{ background: 'var(--accent)', color: 'white' }}
-            >
-              <Sparkle size={9} weight="fill" /> Choice
+
+        {/* scrims keep badges and score legible over any photo */}
+        <div className="absolute inset-x-0 top-0 h-16 pointer-events-none"
+             style={{ background: 'linear-gradient(180deg, rgba(7,21,38,0.55), transparent)' }} />
+        <div className="absolute inset-x-0 bottom-0 h-14 pointer-events-none"
+             style={{ background: 'linear-gradient(0deg, rgba(7,21,38,0.60), transparent)' }} />
+
+        {/* badges */}
+        <div className="absolute top-2.5 left-2.5 flex gap-1 flex-wrap pr-2">
+          {shown.map(({ key, label, Icon, cls }) => (
+            <span key={key} className={`badge ${cls} !text-[10px] !px-2 !py-[3px]`}>
+              <Icon size={9} weight="fill" /> {label}
             </span>
-          )}
-          {hotel.agents_choice && (
-            <span
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
-              style={{ background: '#7c3aed', color: 'white' }}
-            >
-              <Medal size={9} weight="fill" /> Agents
-            </span>
-          )}
-          {hotel.hracc_verified && (
-            <span
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
-              style={{ background: '#2d6a4f', color: 'white' }}
-            >
-              <SealCheck size={9} weight="fill" /> HRACC
-            </span>
-          )}
-          {hotel.hotel_category && !hotel.hracc_verified && (
-            <span
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
-              style={{ background: 'rgba(0,0,0,0.55)', color: 'white' }}
-            >
-              {hotel.hotel_category.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}
+          ))}
+          {overflow > 0 && (
+            <span className="badge !text-[10px] !px-2 !py-[3px]"
+                  style={{ background: 'rgba(255,255,255,0.22)', color: '#fff', backdropFilter: 'blur(8px)' }}>
+              +{overflow}
             </span>
           )}
         </div>
-        {/* Score pill */}
+
+        {/* score */}
         {hotel.platform_score > 0 && (
           <div
-            className="absolute bottom-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold"
-            style={{ background: 'rgba(0,0,0,0.6)', color: 'white' }}
+            className="absolute bottom-2.5 right-2.5 flex items-center gap-1 px-2 py-[3px] rounded-full text-[11px] font-bold"
+            style={{
+              background: 'rgba(255,255,255,0.16)',
+              backdropFilter: 'blur(10px) saturate(160%)',
+              border: '1px solid rgba(255,255,255,0.25)',
+              color: '#fff',
+            }}
           >
-            <Star size={9} weight="fill" style={{ color: '#fbbf24' }} />
+            <Star size={9} weight="fill" style={{ color: 'var(--accent-light)' }} />
             {Number(hotel.platform_score).toFixed(1)}
           </div>
         )}
+
+        {/* room count sits bottom-left, fills the empty scrim */}
+        {hotel.total_rooms > 0 && (
+          <p className="absolute bottom-3 left-3 text-[10.5px] font-semibold tracking-wide"
+             style={{ color: 'rgba(255,255,255,0.82)' }}>
+            {hotel.total_rooms} rooms
+          </p>
+        )}
       </div>
 
-      {/* Info */}
-      <div className="p-3">
+      {/* ── Body ── */}
+      <div className="p-3.5 relative z-[2]">
         <p
-          className="text-[13px] font-semibold leading-tight truncate mb-1"
-          style={{ color: 'var(--text)' }}
+          className="font-display text-[15px] font-bold leading-tight truncate"
+          style={{ color: 'var(--text)', letterSpacing: '-0.01em' }}
         >
           {hotel.hotel_name}
         </p>
-        <div className="flex items-center gap-1 mb-2">
-          <MapPin size={10} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+
+        <div className="flex items-center gap-1 mt-1 mb-2.5">
+          <MapPin size={10} style={{ color: 'var(--accent)', flexShrink: 0 }} />
           <p className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
             {hotel.area ? `${hotel.area}, ` : ''}{hotel.city}
           </p>
         </div>
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {hotel.market_category && (
-            <span
-              className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
-              style={{ background: catInfo.bg, color: catInfo.color }}
-            >
-              {hotel.market_category.charAt(0).toUpperCase() + hotel.market_category.slice(1)}
-            </span>
-          )}
-          {hotel.accommodation_type && hotel.accommodation_type !== 'hotel' && (
-            <span
-              className="text-[10px] font-medium px-1.5 py-0.5 rounded-full"
-              style={{ background: 'var(--surface-alt)', color: 'var(--text-secondary)' }}
-            >
-              {hotel.accommodation_type.charAt(0).toUpperCase() + hotel.accommodation_type.slice(1)}
-            </span>
-          )}
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+            {hotel.market_category && (
+              <span
+                className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                style={{ background: catInfo.bg, color: catInfo.color }}
+              >
+                {hotel.market_category.charAt(0).toUpperCase() + hotel.market_category.slice(1)}
+              </span>
+            )}
+            {hotel.accommodation_type && hotel.accommodation_type !== 'hotel' && (
+              <span
+                className="text-[10px] font-medium px-2 py-0.5 rounded-full"
+                style={{ background: 'var(--surface-alt)', color: 'var(--text-secondary)' }}
+              >
+                {hotel.accommodation_type.charAt(0).toUpperCase() + hotel.accommodation_type.slice(1)}
+              </span>
+            )}
+          </div>
+
+          {/* reveals on hover, gives the card a payoff */}
+          <span
+            className="flex items-center gap-1 text-[11px] font-bold flex-shrink-0 opacity-0 -translate-x-1 transition-all duration-300 group-hover:opacity-100 group-hover:translate-x-0"
+            style={{ color: 'var(--accent-text)' }}
+          >
+            Rates <CaretRight size={10} weight="bold" />
+          </span>
         </div>
       </div>
-    </button>
+    </GlassCard>
   );
 }
 
@@ -471,16 +495,26 @@ export default function AgentDashboard() {
             />
           )}
 
+          {discovery.recently_added?.length > 0 && (
+            <HotelSection
+              title="Recently Added"
+              icon={Buildings}
+              iconColor="var(--primary)"
+              hotels={discovery.recently_added}
+              onHotelClick={handleHotelClick}
+            />
+          )}
+
           {/* Agents Choice */}
           {discovery.agents_choice?.length > 0 && (
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <Medal size={16} weight="fill" style={{ color: '#7c3aed' }} />
+                  <Medal size={16} weight="fill" style={{ color: '#1d3e66' }} />
                   <h3 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Agents Choice</h3>
                   <span
                     className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-                    style={{ background: '#f5f3ff', color: '#7c3aed' }}
+                    style={{ background: '#f5f3ff', color: '#1d3e66' }}
                   >
                     Trusted by agents
                   </span>
@@ -506,7 +540,7 @@ export default function AgentDashboard() {
             <HotelSection
               title="Highest Rated"
               icon={Star}
-              iconColor="#f59e0b"
+              iconColor="#d9a22c"
               hotels={discovery.top_rated}
               onHotelClick={handleHotelClick}
             />
@@ -678,7 +712,7 @@ export default function AgentDashboard() {
                       style={{
                         background:
                           b.status === 'held'      ? 'var(--warning)' :
-                          b.status === 'pending'   ? '#3b82f6' :
+                          b.status === 'pending'   ? '#466897' :
                           b.status === 'confirmed' ? 'var(--success)' :
                           b.status === 'cancelled' ? 'var(--danger)' : 'var(--text-muted)',
                       }}

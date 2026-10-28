@@ -6,3 +6,4 @@ export const confirmBooking = (id, data) => api.patch(`/bookings/${id}/hotel-con
 export const cancelBooking = (id, data) => api.patch(`/bookings/${id}/cancel`, data);
 export const checkIn = (id) => api.patch(`/bookings/${id}/check-in`);
 export const checkOut = (id) => api.patch(`/bookings/${id}/check-out`);
+export const markNoShow = (id) => api.patch(`/bookings/${id}/no-show`);

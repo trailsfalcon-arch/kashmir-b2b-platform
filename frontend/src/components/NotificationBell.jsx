@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { getNotifications, markRead, markAllRead } from '../api/notifications';
 import {
   Bell, Check, CheckCheck, UserCheck, UserX, ArrowUpDown,
@@ -6,12 +6,12 @@ import {
 } from 'lucide-react';
 
 const ICON_MAP = {
-  agent_approved: { icon: UserCheck, color: '#10b981', bg: '#d1fae5' },
-  agent_rejected: { icon: UserX, color: '#ef4444', bg: '#fee2e2' },
-  agent_tier_changed: { icon: ArrowUpDown, color: '#8b5cf6', bg: '#ede9fe' },
-  booking_confirmed: { icon: CalendarCheck, color: '#10b981', bg: '#d1fae5' },
-  booking_cancelled: { icon: CalendarX, color: '#ef4444', bg: '#fee2e2' },
-  new_booking: { icon: PackagePlus, color: '#3b82f6', bg: '#dbeafe' },
+  agent_approved: { icon: UserCheck, color: '#3a8563', bg: '#edf7f2' },
+  agent_rejected: { icon: UserX, color: '#c93a4e', bg: '#fdf2f3' },
+  agent_tier_changed: { icon: ArrowUpDown, color: '#466897', bg: '#e2eaf4' },
+  booking_confirmed: { icon: CalendarCheck, color: '#3a8563', bg: '#edf7f2' },
+  booking_cancelled: { icon: CalendarX, color: '#c93a4e', bg: '#fdf2f3' },
+  new_booking: { icon: PackagePlus, color: '#466897', bg: '#e2eaf4' },
 };
 
 function timeAgo(dateStr) {
@@ -32,8 +32,17 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(false);
   const dropdownRef = useRef(null);
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      const { data } = await getNotifications(15);
+      setNotifications(data.notifications);
+      setUnreadCount(data.unread_count);
+    } catch {
+      // Notifications are non-critical and retried on the next poll.
+    }
+  }, []);
 
   // Close on click outside
   useEffect(() => {
@@ -51,17 +60,7 @@ export default function NotificationBell() {
     loadNotifications();
     const interval = setInterval(loadNotifications, 30000);
     return () => clearInterval(interval);
-  }, []);
-
-  const loadNotifications = async () => {
-    try {
-      const { data } = await getNotifications(15);
-      setNotifications(data.notifications);
-      setUnreadCount(data.unread_count);
-    } catch (err) {
-      // Silently fail — don't break the UI
-    }
-  };
+  }, [loadNotifications]);
 
   const handleOpen = () => {
     setOpen(!open);
@@ -75,7 +74,9 @@ export default function NotificationBell() {
         prev.map(n => n.id === id ? { ...n, isRead: true } : n)
       );
       setUnreadCount(prev => Math.max(0, prev - 1));
-    } catch (err) {}
+    } catch {
+      // The next poll reconciles state if the request fails.
+    }
   };
 
   const handleMarkAllRead = async () => {
@@ -83,7 +84,9 @@ export default function NotificationBell() {
       await markAllRead();
       setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
       setUnreadCount(0);
-    } catch (err) {}
+    } catch {
+      // The next poll reconciles state if the request fails.
+    }
   };
 
   return (
@@ -92,20 +95,24 @@ export default function NotificationBell() {
       <button
         onClick={handleOpen}
         className="relative p-2 rounded-lg hover:bg-[var(--surface-alt)] transition-colors"
+        aria-label="Notifications"
       >
         <Bell size={20} className="text-[var(--text-secondary)]" />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-red-500 text-white text-[10px] font-bold rounded-full px-1">
-            {unreadCount > 9 ? '9+' : unreadCount}
+          <span className="absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px]">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+            <span className="relative inline-flex items-center justify-center min-w-[18px] h-[18px] bg-red-500 text-white text-[10px] font-bold rounded-full px-1">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
           </span>
         )}
       </button>
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-[360px] max-w-[calc(100vw-32px)] bg-white rounded-xl border border-[var(--border)] shadow-xl shadow-black/10 z-50 overflow-hidden">
+        <div className="absolute right-0 top-full mt-2 w-[360px] max-w-[calc(100vw-32px)] bg-white/95 backdrop-blur-md rounded-xl border border-[var(--border)] shadow-2xl shadow-black/15 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] bg-[var(--surface)]/50">
             <div>
               <h3 className="text-sm font-semibold text-[var(--text)]">Notifications</h3>
               {unreadCount > 0 && (

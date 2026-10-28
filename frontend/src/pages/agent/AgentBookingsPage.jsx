@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getAgentBookings, confirmBookingByAgent, releaseHold } from '../../api/agentBookings';
+import { getAgentBookings, confirmBookingByAgent, releaseHold, cancelBooking } from '../../api/agentBookings';
 import { getMyReviews } from '../../api/reviews';
 import StatusBadge from '../../components/StatusBadge';
 import Button from '../../components/Button';
@@ -13,6 +13,8 @@ import {
   MapPin, Calendar, Eye, Star,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PageHeader from '../../components/PageHeader';
+import Segmented from '../../components/Segmented';
 
 export default function AgentBookingsPage() {
   const [bookings, setBookings] = useState([]);
@@ -66,6 +68,18 @@ export default function AgentBookingsPage() {
     }
   };
 
+  const handleCancel = async (id) => {
+    const reason = prompt('Cancellation reason');
+    if (!reason) return;
+    try {
+      await cancelBooking(id, { reason });
+      toast.success('Booking cancelled');
+      loadData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to cancel');
+    }
+  };
+
   const filters = ['', 'held', 'pending', 'confirmed', 'completed', 'cancelled'];
   const filterLabels = {
     '': 'All', held: 'Held', pending: 'Pending',
@@ -74,29 +88,20 @@ export default function AgentBookingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">My Bookings</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Track and manage all your bookings</p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Your agency"
+        title="My Bookings"
+        description="Track and manage all your bookings"
+      />
 
       {/* Filters */}
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {filters.map(f => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-              filter === f
-                ? 'bg-[var(--primary)] text-white'
-                : 'bg-white border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--surface-alt)]'
-            }`}
-          >
-            {filterLabels[f]}
-            {f === '' && ` (${bookings.length})`}
-          </button>
-        ))}
+      <div className="overflow-x-auto pb-1">
+        <Segmented
+          ariaLabel="Filter bookings by status"
+          value={filter}
+          onChange={setFilter}
+          options={filters.map((f) => ({ value: f, label: f === '' ? `${filterLabels[f]} (${bookings.length})` : filterLabels[f] }))}
+        />
       </div>
 
       {loading ? <LoadingSpinner size="lg" /> : bookings.length === 0 ? (
@@ -112,7 +117,7 @@ export default function AgentBookingsPage() {
             const canReview = b.status === 'completed' && !isReviewed;
 
             return (
-              <div key={b.id} className="bg-white rounded-xl border border-[var(--border)] p-5 hover:shadow-sm transition-shadow">
+              <div key={b.id} className="card p-5">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   {/* Left info */}
                   <div className="flex-1 min-w-0">
@@ -173,6 +178,11 @@ export default function AgentBookingsPage() {
                             <XCircle size={14} className="mr-1" /> Release
                           </Button>
                         </>
+                      )}
+                      {(b.status === 'pending' || b.status === 'confirmed') && (
+                        <Button size="sm" variant="ghost" onClick={() => handleCancel(b.id)}>
+                          <XCircle size={14} className="mr-1" /> Cancel
+                        </Button>
                       )}
 
                       {/* Write Review — only on completed, not yet reviewed */}

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getMyHotel } from '../../api/hotels';
 import { getRoomTypes } from '../../api/roomTypes';
-import { getRatesForRoomType, bulkCreateRates, updateRateCard } from '../../api/rateCards';
+import { getRatesForRoomType, bulkCreateRates, updateRateCard, deleteRateCard } from '../../api/rateCards';
 import Card from '../../components/Card';
 import Button from '../../components/Button';
 import Input from '../../components/Input';
@@ -9,6 +9,7 @@ import Select from '../../components/Select';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { CreditCard, Check, MapPin, Globe, Copy, ArrowRight, Calendar, Info } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PageHeader from '../../components/PageHeader';
 
 const MEAL_PLANS = ['EP', 'CP', 'MAP', 'AP'];
 const MP_LABELS = { EP: 'Room Only', CP: 'Bed & Breakfast', MAP: 'Half Board', AP: 'Full Board' };
@@ -18,16 +19,16 @@ const RATE_TYPES = [
     key: 'local',
     label: 'Local DMC',
     icon: MapPin,
-    color: '#10b981',
-    bg: '#d1fae5',
+    color: '#3a8563',
+    bg: '#edf7f2',
     desc: 'Rates for agents based in your state — they bring you consistent volume',
   },
   {
     key: 'outbound',
     label: 'Outbound',
     icon: Globe,
-    color: '#8b5cf6',
-    bg: '#ede9fe',
+    color: '#466897',
+    bg: '#e2eaf4',
     desc: 'Rates for agents from other states — standard B2B pricing',
   },
 ];
@@ -67,7 +68,7 @@ function getRateValidity(rate) {
 
 const VALIDITY_COLORS = {
   open:    { bg: '#f0fdf4', color: '#16a34a', border: '#bbf7d0' },
-  active:  { bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
+  active:  { bg: '#f1f5fa', color: '#2563eb', border: '#bfdbfe' },
   future:  { bg: '#fefce8', color: '#ca8a04', border: '#fef08a' },
   expired: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca' },
 };
@@ -254,12 +255,12 @@ export default function RateCardsPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">Rate Cards</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Set prices for each meal plan and occupancy type</p>
-        </div>
-      </div>
+      <PageHeader
+        className="mb-6"
+        eyebrow="Pricing"
+        title="Rate Cards"
+        description="Set prices for each meal plan and occupancy type"
+      />
 
       {roomTypes.length === 0 ? (
         <Card><p className="text-[var(--text-secondary)]">Create room types first before setting rates.</p></Card>
@@ -292,8 +293,8 @@ export default function RateCardsPage() {
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border"
                   style={{
                     background: isActive ? rt.bg : '#fff',
-                    borderColor: isActive ? rt.color : '#e5e7eb',
-                    color: isActive ? rt.color : '#6b7280',
+                    borderColor: isActive ? rt.color : '#e8e1d5',
+                    color: isActive ? rt.color : '#6e675f',
                   }}
                 >
                   <Icon size={16} />
@@ -306,7 +307,7 @@ export default function RateCardsPage() {
               <button
                 onClick={handleCopyToOutbound}
                 disabled={copying}
-                className="ml-auto flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border border-[#e5e7eb] text-[#6b7280] hover:bg-[#f9fafb]"
+                className="ml-auto flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border border-[#e8e1d5] text-[#6e675f] hover:bg-[#fcfbf8]"
               >
                 <Copy size={14} />
                 {copying ? 'Copying...' : 'Copy to Outbound with markup'}
@@ -340,7 +341,7 @@ export default function RateCardsPage() {
                   const validity = getRateValidity(rate);
                   const validityStyle = VALIDITY_COLORS[validity.status];
                   return (
-                    <div key={rate.meal_plan} className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+                    <div key={rate.meal_plan} className="card card-static overflow-hidden">
 
                       {/* Card Header */}
                       <div className="flex items-center gap-3 px-5 py-4 border-b border-[var(--border)]">
@@ -366,7 +367,27 @@ export default function RateCardsPage() {
                           {validity.label}
                         </span>
                         {!rate._isNew && (
-                          <Check size={15} className="text-green-500 flex-shrink-0" />
+                          <>
+                            <Check size={15} className="text-green-500 flex-shrink-0" />
+                            {rate.id && (
+                              <button
+                                type="button"
+                                className="text-xs text-[var(--danger)]"
+                                onClick={async () => {
+                                  if (!confirm('Delete this rate card?')) return;
+                                  try {
+                                    await deleteRateCard(rate.id);
+                                    toast.success('Deleted');
+                                    loadRates(selectedRT.id, activeRateType);
+                                  } catch (err) {
+                                    toast.error(err.response?.data?.message || 'Delete failed');
+                                  }
+                                }}
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
 

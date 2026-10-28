@@ -8,6 +8,7 @@ import EmptyState from '../../components/EmptyState';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { BedDouble, Plus, Trash2, Pencil, ToggleLeft, ToggleRight } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PageHeader from '../../components/PageHeader';
 
 const EMPTY_FORM = { name: '', description: '', base_price: '', max_adults: 2, max_children: 1, total_rooms: 1, amenities: '' };
 
@@ -117,13 +118,15 @@ export default function RoomTypesPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Room Types</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Manage your room categories, pricing and capacity</p>
-        </div>
+      <PageHeader
+        className="mb-6"
+        eyebrow="Property setup"
+        title="Room Types"
+        description="Manage your room categories, pricing and capacity"
+        actions={<>
         <Button onClick={openCreate}><Plus size={16} className="mr-1.5" /> Add Room Type</Button>
-      </div>
+        </>}
+      />
 
       {roomTypes.length === 0 ? (
         <EmptyState
@@ -137,7 +140,7 @@ export default function RoomTypesPage() {
           {roomTypes.map((rt) => (
             <div
               key={rt.id}
-              className={`bg-white rounded-xl border border-[var(--border)] p-5 hover:shadow-md transition-shadow relative ${
+              className={`card p-5 relative ${
                 rt.is_active === false ? 'opacity-60' : ''
               }`}
             >

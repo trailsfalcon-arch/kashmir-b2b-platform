@@ -4,11 +4,12 @@
 // ══════════════════════════════════════════════════════════
 
 const platform = {
-  // ── Brand (change this when you finalize the name) ──
-  name: 'B2B Travel Platform',          // e.g. "Falcon Trails", "TravelNest"
-  tagline: 'B2B Travel Platform',
-  shortName: 'B2B',                     // Used in tight spaces
-  domain: 'localhost:5173',             // Update for production
+  // ── Brand (Zaal B2B Hospitality Exchange) ──
+  name: 'Zaal',
+  tagline: 'B2B Network. Kashmir. Connected.',
+  subTagline: 'Hotels · Travel Agents · Connected',
+  shortName: 'Zaal',
+  domain: 'localhost:5173',
 
   // ── Role-specific messaging ──
   hotel: {
@@ -39,6 +40,18 @@ const platform = {
     portalName: 'Admin Panel',
     dashboardHome: '/admin/dashboard',
   },
+  transporter: {
+    portalName: 'Transport Portal',
+    loginHeading: 'Fleet. Routes. Jobs.',
+    loginSubheading: 'Run your vehicles.',
+    loginDescription: 'Publish route rates, toggle availability, and accept jobs from verified travel agents.',
+    dashboardHome: '/transport/dashboard',
+    stats: [
+      ['Live', 'Rates'],
+      ['Daily', 'Toggle'],
+      ['Direct', 'Jobs'],
+    ],
+  },
 
   // ── Regions (expand as you grow) ──
   regions: [
@@ -64,14 +77,14 @@ const platform = {
 
   // ── API ──
   apiPrefix: '/api',       // Future: '/api/v1'
-  holdDurationMinutes: 30,
+  holdDurationMinutes: 120,
 
   // ── Feature flags ──
   features: {
     agentPortal: true,
-    adminPortal: true,     // Not built yet
-    fileUpload: false,      // Coming soon
-    notifications: false,   // Coming soon
+    adminPortal: true,
+    fileUpload: true,
+    notifications: true,
     escrow: false,          // V2
     mobileApp: false,       // Planned
   },

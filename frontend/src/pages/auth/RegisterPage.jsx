@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { register } from '../../api/auth';
 import platform from '../../config/platform';
+import ZaalLogo from '../../components/ZaalLogo';
 import {
   Mountain, Eye, EyeOff, Hotel, Briefcase, ArrowRight,
   ArrowLeft, User, Mail, Phone, Lock, Building2, MapPin,
@@ -274,19 +275,14 @@ export default function RegisterPage() {
     <div className="min-h-screen flex">
       {/* Left panel */}
       <div className="hidden lg:flex lg:w-5/12 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#0f2440] via-[#1e3a5f] to-[#2d5a8e]" />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#0f2440] via-[#16365c] to-[#2d5a8e]" />
         <div className="absolute top-20 -left-16 w-64 h-64 bg-white/5 rounded-full" />
         <div className="absolute bottom-32 right-10 w-48 h-48 bg-white/5 rounded-full" />
 
         <div className="relative z-10 flex flex-col justify-center px-12 xl:px-16 w-full">
-          <div className="flex items-center gap-3 mb-10">
-            <div className="h-12 w-12 bg-[var(--accent)] rounded-xl flex items-center justify-center shadow-lg shadow-[var(--accent)]/20">
-              <Mountain size={28} className="text-white" />
-            </div>
-            <div>
-              <h1 className="text-white text-xl font-bold">{platform.name}</h1>
-              <p className="text-white/50 text-sm">{platform.tagline}</p>
-            </div>
+          {/* Zaal Brand Logo */}
+          <div className="mb-10">
+            <ZaalLogo variant="full" theme="dark" size={42} />
           </div>
 
           <h2 className="text-white text-3xl font-bold leading-tight mb-4">
@@ -321,14 +317,8 @@ export default function RegisterPage() {
       <div className="flex-1 flex items-start justify-center px-6 py-12 bg-[var(--surface)] overflow-y-auto min-h-screen">
         <div className="w-full max-w-md">
           {/* Mobile logo */}
-          <div className="lg:hidden flex items-center gap-3 mb-6">
-            <div className="h-10 w-10 bg-[var(--primary)] rounded-lg flex items-center justify-center">
-              <Mountain size={22} className="text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-[var(--text)]">{platform.name}</h1>
-              <p className="text-xs text-[var(--text-secondary)]">Create Account</p>
-            </div>
+          <div className="lg:hidden mb-6">
+            <ZaalLogo variant="full" theme="light" size={32} />
           </div>
 
           {/* Mobile step bar */}
@@ -812,7 +802,7 @@ export default function RegisterPage() {
               <h2 className="text-2xl font-bold text-[var(--text)] mb-1">Review & Submit</h2>
               <p className="text-[var(--text-secondary)] text-sm mb-6">Confirm your details before submitting</p>
 
-              <div className="bg-white rounded-xl border border-[var(--border)] divide-y divide-[var(--border)] mb-6">
+              <div className="card card-static divide-y divide-[var(--border)] mb-6">
                 {/* Account type header */}
                 <div className="px-4 py-3 flex items-center gap-3">
                   <div className="h-9 w-9 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center">

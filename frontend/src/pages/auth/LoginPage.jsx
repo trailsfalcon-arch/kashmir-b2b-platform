@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { Mountain, Eye, EyeOff, Hotel, Briefcase, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff, Hotel, Briefcase, ArrowRight, ShieldCheck } from 'lucide-react';
 import platform from '../../config/platform';
+import ZaalLogo from '../../components/ZaalLogo';
+import { Aurora, GlassCard } from '../../components/common/Fx';
 import toast from 'react-hot-toast';
 
 export default function LoginPage() {
@@ -10,7 +12,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const { login } = useAuth();
 
-  // Detect role from URL: /hotel/login → hotel, /agent/login → agent, /login → auto
+  // Detect role from URL: /hotel/login -> hotel, /agent/login -> agent, /login -> auto
   const pathRole = location.pathname.includes('/hotel') ? 'hotel'
     : location.pathname.includes('/agent') ? 'agent'
     : null;
@@ -21,7 +23,6 @@ export default function LoginPage() {
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Update active role if URL changes
   useEffect(() => {
     if (pathRole) setActiveRole(pathRole);
   }, [pathRole]);
@@ -33,9 +34,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const user = await login(email, password);
-      toast.success(`Welcome back, ${user.name}!`);
+      toast.success(`Welcome back, ${user.name}`);
 
-      // Redirect based on actual role from backend, not URL assumption
+      // Redirect on the role the backend returns, not the URL assumption
       if (user.role === 'hotel') navigate(platform.hotel.dashboardHome);
       else if (user.role === 'agent') navigate(platform.agent.dashboardHome);
       else if (user.role === 'admin') navigate(platform.admin.dashboardHome);
@@ -49,137 +50,154 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex">
-      {/* ── Left panel — role-specific branding ── */}
-      <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden">
-        {/* Background gradient */}
-        <div className={`absolute inset-0 transition-colors duration-500 ${
-          activeRole === 'hotel'
-            ? 'bg-gradient-to-br from-[#0f2440] via-[#1e3a5f] to-[#2d5a8e]'
-            : 'bg-gradient-to-br from-[#1a1a2e] via-[#16213e] to-[#0f3460]'
-        }`} />
 
-        {/* Decorative circles */}
-        <div className="absolute top-20 -left-16 w-64 h-64 bg-white/5 rounded-full" />
-        <div className="absolute bottom-32 right-10 w-48 h-48 bg-white/5 rounded-full" />
-        <div className="absolute top-1/2 left-1/3 w-32 h-32 bg-white/3 rounded-full" />
+      {/* ══ Left: brand panel ══ */}
+      <div className="hidden lg:flex lg:w-[52%] relative overflow-hidden zaal-gradient-navy zaal-aurora zaal-grain">
 
-        <div className="relative z-10 flex flex-col justify-center px-12 xl:px-16 w-full">
-          {/* Logo */}
-          <div className="flex items-center gap-3 mb-10">
-            <div className="h-12 w-12 bg-[var(--accent)] rounded-xl flex items-center justify-center shadow-lg shadow-[var(--accent)]/20">
-              <Mountain size={28} className="text-white" />
-            </div>
-            <div>
-              <h1 className="text-white text-xl font-bold">{platform.name}</h1>
-              <p className="text-white/50 text-sm">{platform.tagline}</p>
-            </div>
+        {/* drifting aurora light field */}
+        <Aurora variant="dark" />
+
+        {/* woven net texture */}
+        <div className="absolute inset-0 zaal-mesh opacity-70 pointer-events-none" />
+
+        {/* liquid morphing accent, echoes the mesh core of the mark */}
+        <div
+          className="morph-blob absolute pointer-events-none"
+          style={{
+            left: '-7rem', top: '18%', width: '20rem', height: '20rem',
+            background: 'radial-gradient(circle, rgba(200,150,62,0.22) 0%, transparent 68%)',
+          }}
+        />
+
+        {/* slow-rotating mesh ring, echoes the logo mark */}
+        <div className="absolute -right-28 top-1/2 -translate-y-1/2 opacity-[0.07] animate-spin-slow pointer-events-none">
+          <div className="w-[30rem] h-[30rem] border-[3px] border-white rotate-45"
+               style={{ borderRadius: '3rem' }} />
+        </div>
+
+        <div className="relative z-10 flex flex-col justify-center px-12 xl:px-20 w-full">
+
+          <div className="mb-12 animate-fade-up">
+            <ZaalLogo variant="full" theme="dark" size={46} />
           </div>
 
-          {/* Role-specific heading */}
-          <div className="mb-8">
-            <h2 className="text-white text-3xl xl:text-4xl font-bold leading-tight mb-2 transition-all duration-300">
-              {roleConfig.loginHeading}<br />{roleConfig.loginSubheading}
+          <div className="mb-10 animate-fade-up delay-1">
+            <h2
+              className="font-display text-white text-4xl xl:text-[3.25rem] font-bold leading-[1.08] tracking-tight"
+              style={{ textShadow: '0 6px 28px rgba(0,0,0,0.30)' }}
+            >
+              {roleConfig.loginHeading}
+              <br />
+              <span className="shimmer-text">{roleConfig.loginSubheading}</span>
             </h2>
-            <p className="text-white/60 text-base max-w-md leading-relaxed mt-4">
+            <p className="text-white/55 text-[15px] max-w-md leading-relaxed mt-6">
               {roleConfig.loginDescription}
             </p>
           </div>
 
-          {/* Stats */}
-          <div className="grid grid-cols-3 gap-4 mt-4">
-            {roleConfig.stats?.map(([num, label]) => (
-              <div key={label} className="bg-white/10 rounded-xl p-4 backdrop-blur-sm border border-white/5">
-                <p className="text-white text-2xl font-bold">{num}</p>
-                <p className="text-white/50 text-sm">{label}</p>
-              </div>
+          {/* stat cards with 3D tilt */}
+          <div className="tilt-scene grid grid-cols-3 gap-4 animate-fade-up delay-2">
+            {roleConfig.stats?.map(([num, label], i) => (
+              <GlassCard
+                key={label}
+                dark
+                conic
+                className="card-3d p-5 cursor-default"
+                style={{ animationDelay: `${0.24 + i * 0.08}s` }}
+              >
+                <p className="font-display text-white text-[28px] font-bold leading-none">{num}</p>
+                <p className="text-white/45 text-[12px] mt-2 tracking-wide">{label}</p>
+              </GlassCard>
             ))}
           </div>
 
-          {/* Bottom trust line */}
-          <p className="text-white/30 text-xs mt-12">
-            Trusted by hotels and travel agents across India
-          </p>
+          <div className="flex items-center gap-2 mt-14 animate-fade-up delay-4">
+            <ShieldCheck size={14} className="text-[var(--accent)]" />
+            <p className="text-white/35 text-xs tracking-wide">
+              Verified hotels and travel agents across India
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* ── Right panel — login form ── */}
-      <div className="flex-1 flex items-center justify-center px-6 py-12 bg-[var(--surface)]">
-        <div className="w-full max-w-sm">
-          {/* Mobile logo */}
-          <div className="lg:hidden flex items-center gap-3 mb-8">
-            <div className="h-10 w-10 bg-[var(--primary)] rounded-lg flex items-center justify-center">
-              <Mountain size={22} className="text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-[var(--text)]">{platform.name}</h1>
-              <p className="text-xs text-[var(--text-secondary)]">{platform.tagline}</p>
-            </div>
+      {/* ══ Right: form panel ══ */}
+      <div className="flex-1 flex items-center justify-center px-6 py-12 relative zaal-gradient-surface">
+        <div className="absolute inset-0 zaal-mesh-dark opacity-40 pointer-events-none" />
+
+        <div className="w-full max-w-sm relative z-10 animate-fade-up">
+
+          <div className="lg:hidden mb-9">
+            <ZaalLogo variant="full" theme="light" size={36} />
           </div>
 
-          {/* Role tabs */}
-          <div className="flex items-center bg-white rounded-xl border border-[var(--border)] p-1 mb-8">
-            <button
-              onClick={() => setActiveRole('hotel')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                activeRole === 'hotel'
-                  ? 'bg-[var(--primary)] text-white shadow-sm'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-              }`}
-            >
-              <Hotel size={16} />
-              I'm a Hotel
-            </button>
-            <button
-              onClick={() => setActiveRole('agent')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                activeRole === 'agent'
-                  ? 'bg-[var(--primary)] text-white shadow-sm'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-              }`}
-            >
-              <Briefcase size={16} />
-              I'm an Agent
-            </button>
+          {/* role tabs with sliding indicator */}
+          <div className="relative flex items-center bg-white rounded-2xl border border-[var(--border)] p-1.5 mb-9 shadow-[var(--shadow-sm)]">
+            <span
+              className="absolute top-1.5 bottom-1.5 w-[calc(50%-0.375rem)] rounded-xl zaal-gradient-navy shadow-[var(--shadow-md)]"
+              style={{
+                left: activeRole === 'hotel' ? '0.375rem' : 'calc(50% + 0rem)',
+                transition: 'left 0.42s cubic-bezier(0.34, 1.56, 0.64, 1)',
+              }}
+            />
+            {[
+              { key: 'hotel', label: "I'm a Hotel", Icon: Hotel },
+              { key: 'agent', label: "I'm an Agent", Icon: Briefcase },
+            ].map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                onClick={() => setActiveRole(key)}
+                className="relative z-10 flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[13px] font-semibold transition-colors duration-300"
+                style={{ color: activeRole === key ? '#fff' : 'var(--text-secondary)' }}
+              >
+                <Icon size={15} />
+                {label}
+              </button>
+            ))}
           </div>
 
-          {/* Heading */}
-          <h2 className="text-2xl font-bold text-[var(--text)] mb-1">Sign in</h2>
+          <h2 className="font-display text-[28px] font-bold text-[var(--text)] mb-1.5 tracking-tight">
+            Sign in
+          </h2>
           <p className="text-[var(--text-secondary)] text-sm mb-8">
-            Enter your credentials to access the {roleConfig.portalName}
+            Access the {roleConfig.portalName}
           </p>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-[var(--text)] mb-1.5">Email</label>
+              <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-2 tracking-wide">
+                Email
+              </label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-				autoComplete="off"
+                autoComplete="off"
                 placeholder={activeRole === 'hotel' ? 'you@hotel.com' : 'you@agency.com'}
                 required
-                className="w-full px-4 py-2.5 rounded-lg border border-[var(--border)] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent transition-shadow"
+                className="input-base"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[var(--text)] mb-1.5">Password</label>
+              <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-2 tracking-wide">
+                Password
+              </label>
               <div className="relative">
                 <input
                   type={showPw ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="Enter your password"
                   required
-                  className="w-full px-4 py-2.5 rounded-lg border border-[var(--border)] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent pr-10 transition-shadow"
+                  className="input-base pr-11"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPw(!showPw)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors duration-200"
                 >
-                  {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
             </div>
@@ -187,10 +205,10 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 bg-[var(--primary)] text-white rounded-lg font-medium text-sm hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+              className="btn-primary sheen active-press w-full py-3 text-[14px]"
             >
               {loading ? (
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
               ) : (
                 <>
                   Sign in
@@ -198,24 +216,29 @@ export default function LoginPage() {
                 </>
               )}
             </button>
+            <p className="text-center text-[13px] mt-3">
+              <Link to="/forgot-password" className="text-[var(--primary)] font-medium">Forgot password?</Link>
+            </p>
           </form>
 
-          {/* Mobile stats */}
-          <div className="lg:hidden mt-8 pt-6 border-t border-[var(--border)]">
+          {/* mobile stats */}
+          <div className="lg:hidden mt-9 pt-6 border-t border-[var(--border)]">
             <div className="grid grid-cols-3 gap-3">
               {roleConfig.stats?.map(([num, label]) => (
                 <div key={label} className="text-center">
-                  <p className="text-lg font-bold text-[var(--text)]">{num}</p>
+                  <p className="font-display text-lg font-bold text-[var(--text)]">{num}</p>
                   <p className="text-[11px] text-[var(--text-secondary)]">{label}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Footer */}
-          <p className="text-center text-xs text-[var(--text-secondary)] mt-8">
+          <p className="text-center text-[13px] text-[var(--text-secondary)] mt-9">
             Don't have an account?{' '}
-            <Link to="/register" className="text-[var(--primary)] font-medium hover:underline">
+            <Link
+              to="/register"
+              className="font-semibold text-[var(--primary)] hover:text-[var(--accent)] transition-colors duration-200"
+            >
               Create one
             </Link>
           </p>

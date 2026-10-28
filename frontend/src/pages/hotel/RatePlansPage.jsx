@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getMyRatePlans, createRatePlan, deleteRatePlan } from '../../api/ratePlans';
+import { getMyRatePlans, createRatePlan, deleteRatePlan, updateRatePlan } from '../../api/ratePlans';
 import { getMyHotel, updateHotel } from '../../api/hotels';
 import { getRoomTypes } from '../../api/roomTypes';
 import { getVerifiedAgents } from '../../api/users';
@@ -11,10 +11,11 @@ import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import {
-  Users, Plus, Trash2, Star, Search, X,
+  Users, Plus, Trash2, Star, Search, X, Pencil,
   CheckCircle2, MapPin, Building2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PageHeader from '../../components/PageHeader';
 
 const AGENT_TYPE_LABELS = {
   local: 'Local DMC',
@@ -33,6 +34,7 @@ export default function RatePlansPage() {
   const [savingPreferred, setSavingPreferred] = useState(false);
   const [agentSearch, setAgentSearch] = useState('');
   const [activeTab, setActiveTab] = useState('preferred'); // 'preferred' | 'plans'
+  const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({
     agent_id: '', room_type_id: '', rate_type: 'discount_percent',
     discount_percent: '', flat_rate: '', valid_from: '', valid_to: '', notes: '',
@@ -95,29 +97,57 @@ export default function RatePlansPage() {
   });
 
   // ── Rate plan helpers ──
+  const resetForm = () => {
+    setEditingId(null);
+    setForm({
+      agent_id: '', room_type_id: '', rate_type: 'discount_percent',
+      discount_percent: '', flat_rate: '', valid_from: '', valid_to: '', notes: '',
+    });
+  };
+
+  const openEdit = (p) => {
+    setEditingId(p.id);
+    setForm({
+      agent_id: p.agent_id,
+      room_type_id: p.room_type_id || '',
+      rate_type: p.rate_type,
+      discount_percent: p.discount_percent ?? '',
+      flat_rate: p.flat_rate ?? '',
+      valid_from: p.valid_from || '',
+      valid_to: p.valid_to || '',
+      notes: p.notes || '',
+    });
+    setShowModal(true);
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await createRatePlan({
-        agent_id: form.agent_id,
-        room_type_id: form.room_type_id || undefined,
+      const payload = {
         rate_type: form.rate_type,
         discount_percent: form.rate_type === 'discount_percent' ? Number(form.discount_percent) : undefined,
         flat_rate: form.rate_type === 'flat_rate' ? Number(form.flat_rate) : undefined,
         valid_from: form.valid_from || undefined,
         valid_to: form.valid_to || undefined,
         notes: form.notes || undefined,
-      });
-      toast.success('Rate plan created!');
+      };
+      if (editingId) {
+        await updateRatePlan(editingId, payload);
+        toast.success('Rate plan updated');
+      } else {
+        await createRatePlan({
+          ...payload,
+          agent_id: form.agent_id,
+          room_type_id: form.room_type_id || undefined,
+        });
+        toast.success('Rate plan created!');
+      }
       setShowModal(false);
-      setForm({
-        agent_id: '', room_type_id: '', rate_type: 'discount_percent',
-        discount_percent: '', flat_rate: '', valid_from: '', valid_to: '', notes: '',
-      });
+      resetForm();
       loadData();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to create');
+      toast.error(err.response?.data?.message || 'Failed to save');
     } finally {
       setSaving(false);
     }
@@ -138,15 +168,17 @@ export default function RatePlansPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">Agent Rate Plans</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Manage preferred agents and private pricing</p>
-        </div>
+      <PageHeader
+        className="mb-6"
+        eyebrow="Agent relationships"
+        title="Agent Rate Plans"
+        description="Manage preferred agents and private pricing"
+        actions={<>
         {activeTab === 'plans' && (
           <Button onClick={() => setShowModal(true)}><Plus size={16} className="mr-1.5" /> New Rate Plan</Button>
         )}
-      </div>
+        </>}
+      />
 
       {/* Tabs */}
       <div className="flex gap-2 mb-6 border-b border-[var(--border)]">
@@ -194,7 +226,7 @@ export default function RatePlansPage() {
 
           {/* Currently preferred */}
           {preferredAgentObjects.length > 0 && (
-            <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+            <div className="card card-static overflow-hidden">
               <div className="px-5 py-4 border-b border-[var(--border)]">
                 <h3 className="text-sm font-semibold text-[var(--text)]">
                   Your Preferred Agents ({preferredAgentObjects.length})
@@ -233,7 +265,7 @@ export default function RatePlansPage() {
           )}
 
           {/* Search & add agents */}
-          <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+          <div className="card card-static overflow-hidden">
             <div className="px-5 py-4 border-b border-[var(--border)]">
               <h3 className="text-sm font-semibold text-[var(--text)] mb-3">
                 Add Agents from Platform ({allAgents.length} verified agents)
@@ -346,7 +378,7 @@ export default function RatePlansPage() {
               {plans.map((p) => {
                 const agent = allAgents.find(a => a.id === p.agent_id);
                 return (
-                  <div key={p.id} className="bg-white rounded-xl border border-[var(--border)] p-5 flex items-center justify-between">
+                  <div key={p.id} className="card p-5 flex items-center justify-between">
                     <div>
                       <div className="flex items-center gap-2 mb-0.5">
                         <p className="font-semibold text-sm text-[var(--text)]">
@@ -368,12 +400,20 @@ export default function RatePlansPage() {
                       </p>
                       {p.notes && <p className="text-xs text-[var(--text-secondary)] mt-1 italic">{p.notes}</p>}
                     </div>
-                    <button
-                      onClick={() => handleDelete(p.id)}
-                      className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => openEdit(p)}
+                        className="p-2 text-[var(--text-secondary)] hover:text-[var(--primary)] hover:bg-[var(--surface-alt)] rounded-lg transition-colors"
+                      >
+                        <Pencil size={16} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(p.id)}
+                        className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -383,22 +423,22 @@ export default function RatePlansPage() {
       )}
 
       {/* ── Create Rate Plan Modal ── */}
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="Create Rate Plan" size="md">
+      <Modal isOpen={showModal} onClose={() => { setShowModal(false); resetForm(); }} title={editingId ? 'Edit Rate Plan' : 'Create Rate Plan'} size="md">
         <form onSubmit={handleCreate} className="space-y-4">
-          {/* Agent selector — searchable from platform agents */}
           <div>
             <label className="block text-sm font-medium text-[var(--text)] mb-1.5">Select Agent</label>
             <select
               value={form.agent_id}
               onChange={e => setForm({ ...form, agent_id: e.target.value })}
               required
+              disabled={!!editingId}
               className="w-full px-4 py-2.5 rounded-lg border border-[var(--border)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] bg-white"
             >
               <option value="">Choose an agent...</option>
               {allAgents.map(a => (
                 <option key={a.id} value={a.id}>
                   {a.name}{a.company_name ? ` — ${a.company_name}` : ''}{a.city ? ` (${a.city})` : ''}
-                  {isPreferred(a.id) ? ' ⭐' : ''}
+                  {isPreferred(a.id) ? '  (Preferred)' : ''}
                 </option>
               ))}
             </select>
@@ -427,8 +467,8 @@ export default function RatePlansPage() {
           <Input label="Notes" placeholder="e.g. Regular agent, 50+ bookings/year" value={form.notes}
             onChange={e => setForm({ ...form, notes: e.target.value })} />
           <div className="flex gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setShowModal(false)} className="flex-1">Cancel</Button>
-            <Button type="submit" loading={saving} className="flex-1">Create Rate Plan</Button>
+            <Button type="button" variant="secondary" onClick={() => { setShowModal(false); resetForm(); }} className="flex-1">Cancel</Button>
+            <Button type="submit" loading={saving} className="flex-1">{editingId ? 'Save changes' : 'Create Rate Plan'}</Button>
           </div>
         </form>
       </Modal>

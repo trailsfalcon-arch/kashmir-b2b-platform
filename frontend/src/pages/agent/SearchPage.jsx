@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { searchAvailability } from '../../api/search';
+import { addPreferredHotel } from '../../api/agentPreferences';
 import Button from '../../components/Button';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import { Aurora, GlassCard, Reveal } from '../../components/common/Fx';
 import platform from '../../config/platform';
 import {
   MARKET_CATEGORIES, ACCOMMODATION_TYPES,
@@ -37,7 +39,7 @@ function HotelBadges({ hotel }) {
   if (hotel.agents_choice) {
     badges.push(
       <span key="agents" className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold"
-        style={{ background: '#7c3aed', color: 'white' }}>
+        style={{ background: '#1d3e66', color: 'white' }}>
         <Medal size={9} weight="fill" /> Agents Choice
       </span>
     );
@@ -57,7 +59,7 @@ function HotelBadges({ hotel }) {
   if (!hotel.hracc_verified && hotel.hotel_category) {
     badges.push(
       <span key="hracc-self" className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold"
-        style={{ background: '#f3f4f6', color: '#6b7280', border: '1px solid #e5e7eb' }}>
+        style={{ background: '#f5f1e8', color: '#6e675f', border: '1px solid #e8e1d5' }}>
         {getCategoryLabel(hotel.hotel_category)}
       </span>
     );
@@ -88,7 +90,7 @@ function AccommodationTypePill({ type }) {
   return (
     <span className="text-[10px] font-medium px-2 py-0.5 rounded-full"
       style={{ background: 'var(--surface-alt)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
-      {info.icon} {info.label}
+      {info.label}
     </span>
   );
 }
@@ -96,8 +98,8 @@ function AccommodationTypePill({ type }) {
 // ── Platform score pill ──
 function PlatformScore({ score }) {
   if (!score || score === 0) return null;
-  const color = score >= 4 ? '#2d6a4f' : score >= 3 ? '#1e40af' : score >= 2 ? '#92400e' : '#6b7280';
-  const bg = score >= 4 ? '#edf7f2' : score >= 3 ? '#dbeafe' : score >= 2 ? '#fef3c7' : '#f3f4f6';
+  const color = score >= 4 ? '#2d6a4f' : score >= 3 ? '#1e40af' : score >= 2 ? '#9a5b07' : '#6e675f';
+  const bg = score >= 4 ? '#edf7f2' : score >= 3 ? '#e2eaf4' : score >= 2 ? '#fef9ec' : '#f5f1e8';
   return (
     <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full"
       style={{ background: bg, color }}>
@@ -116,8 +118,8 @@ function RateBadge({ rateInfo }) {
     <div className="flex flex-wrap gap-1.5">
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold"
         style={{
-          background: isLocal ? '#d1fae5' : '#ede9fe',
-          color: isLocal ? '#065f46' : '#5b21b6',
+          background: isLocal ? '#edf7f2' : '#e2eaf4',
+          color: isLocal ? '#2d6a4f' : '#1d3e66',
         }}>
         {isLocal ? <MapPin size={10} /> : <Globe size={10} />}
         {isLocal ? 'Local DMC Rate' : 'Standard Rate'}
@@ -221,23 +223,35 @@ export default function SearchPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold" style={{ color: 'var(--text)' }}>Search Hotels</h1>
-        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-          Find available rooms across verified properties
-        </p>
+      {/* ── Page header ── */}
+      <div className="zaal-aurora zaal-grain relative rounded-3xl px-6 py-7 lg:px-9 lg:py-8 overflow-hidden">
+        <Aurora variant="light" />
+        <div className="absolute inset-0 zaal-mesh-dark opacity-50 pointer-events-none" />
+        <div className="relative z-10 animate-fade-up">
+          <p style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent-text)', marginBottom: '8px' }}>
+            Live availability
+          </p>
+          <h1
+            className="font-display text-gradient-navy"
+            style={{ fontSize: 'clamp(2rem, 3.6vw, 2.8rem)', fontWeight: 800, letterSpacing: '-0.035em', lineHeight: 0.98 }}
+          >
+            Search Hotels
+          </h1>
+          <p className="text-sm mt-2.5" style={{ color: 'var(--text-secondary)' }}>
+            Find available rooms across verified properties
+          </p>
+        </div>
       </div>
 
       {/* Search form */}
-      <div className="rounded-xl p-5" style={{ background: 'white', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-        <form onSubmit={handleSearch} className="flex flex-col lg:flex-row gap-3">
+      <div className="glass-liquid p-5 -mt-10 relative z-20 mx-1 lg:mx-4" style={{ boxShadow: 'var(--shadow-xl)' }}>
+        <form onSubmit={handleSearch} className="flex flex-col lg:flex-row gap-3 relative z-10">
           <div className="flex-1">
             <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
               <MapPin size={12} className="inline mr-1" /> City
             </label>
             <select
-              className="w-full px-3 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] bg-white"
-              style={{ borderColor: 'var(--border)' }}
+              className="input-base"
               value={form.city}
               onChange={e => setForm({ ...form, city: e.target.value })}
               required
@@ -258,8 +272,7 @@ export default function SearchPage() {
               <Calendar size={12} className="inline mr-1" /> Check-in
             </label>
             <input type="date"
-              className="w-full px-3 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-              style={{ borderColor: 'var(--border)' }}
+              className="input-base"
               value={form.check_in}
               min={new Date().toISOString().split('T')[0]}
               onChange={e => setForm({ ...form, check_in: e.target.value })}
@@ -272,8 +285,7 @@ export default function SearchPage() {
               <Calendar size={12} className="inline mr-1" /> Check-out
             </label>
             <input type="date"
-              className="w-full px-3 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-              style={{ borderColor: 'var(--border)' }}
+              className="input-base"
               value={form.check_out}
               min={form.check_in || new Date().toISOString().split('T')[0]}
               onChange={e => setForm({ ...form, check_out: e.target.value })}
@@ -286,8 +298,7 @@ export default function SearchPage() {
               <BedDouble size={12} className="inline mr-1" /> Rooms
             </label>
             <input type="number" min="1" max="20"
-              className="w-full px-3 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-              style={{ borderColor: 'var(--border)' }}
+              className="input-base"
               value={form.rooms}
               onChange={e => setForm({ ...form, rooms: e.target.value })}
             />
@@ -319,8 +330,8 @@ export default function SearchPage() {
                 {searchMeta?.agent_rate_type && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
                     style={{
-                      background: searchMeta.agent_rate_type === 'local' ? '#d1fae5' : '#ede9fe',
-                      color: searchMeta.agent_rate_type === 'local' ? '#065f46' : '#5b21b6',
+                      background: searchMeta.agent_rate_type === 'local' ? '#edf7f2' : '#e2eaf4',
+                      color: searchMeta.agent_rate_type === 'local' ? '#2d6a4f' : '#1d3e66',
                     }}>
                     {searchMeta.agent_rate_type === 'local' ? <MapPin size={9} /> : <Globe size={9} />}
                     {searchMeta.agent_rate_type === 'local' ? 'Local DMC Rates' : 'Standard Rates'}
@@ -371,9 +382,9 @@ export default function SearchPage() {
                 style={{ borderColor: 'var(--border)' }}
               >
                 <option value="">All properties</option>
-                <option value="portal">✨ Portal Choice</option>
-                <option value="agents">🏅 Agents Choice</option>
-                <option value="hracc">✅ HRACC Classified</option>
+                <option value="portal">Portal Choice</option>
+                <option value="agents">Agents Choice</option>
+                <option value="hracc">HRACC Classified</option>
               </select>
 
               {/* Sort */}
@@ -413,34 +424,31 @@ export default function SearchPage() {
           ) : (
             <div className="space-y-4">
               {sortedResults.map((result, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-xl overflow-hidden transition-all"
-                  style={{
-                    background: 'white',
-                    border: '1px solid var(--border)',
-                    boxShadow: 'var(--shadow-sm)',
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.boxShadow = 'var(--shadow-md)'}
-                  onMouseLeave={e => e.currentTarget.style.boxShadow = 'var(--shadow-sm)'}
+                <Reveal key={idx} delay={Math.min(idx, 6) * 70}>
+                <GlassCard
+                  surface="card"
+                  conic
+                  className="group overflow-hidden hover-lift"
                 >
-                  <div className="flex flex-col lg:flex-row">
+                  <div className="flex flex-col lg:flex-row relative z-[2]">
 
-                    {/* Cover image strip */}
+                    {/* Cover image strip with smooth zoom on hover */}
                     {result.hotel.cover_image_url && (
-                      <div
-                        className="lg:w-[180px] lg:flex-shrink-0 h-40 lg:h-auto"
-                        style={{
-                          background: `url(${result.hotel.cover_image_url}) center/cover no-repeat`,
-                        }}
-                      />
+                      <div className="lg:w-[190px] lg:flex-shrink-0 h-44 lg:h-auto overflow-hidden relative">
+                        <div
+                          className="w-full h-full transition-transform duration-500 ease-out group-hover:scale-105"
+                          style={{
+                            background: `url(${result.hotel.cover_image_url}) center/cover no-repeat`,
+                          }}
+                        />
+                      </div>
                     )}
                     {!result.hotel.cover_image_url && (
                       <div
-                        className="hidden lg:flex lg:w-[140px] lg:flex-shrink-0 items-center justify-center"
+                        className="hidden lg:flex lg:w-[150px] lg:flex-shrink-0 items-center justify-center transition-colors group-hover:bg-[var(--primary-dark)]"
                         style={{ background: 'linear-gradient(135deg, var(--primary-dark), var(--primary))', color: 'var(--accent)' }}
                       >
-                        <Buildings size={36} weight="thin" />
+                        <Buildings size={38} weight="thin" />
                       </div>
                     )}
 
@@ -518,7 +526,10 @@ export default function SearchPage() {
                             <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                               Total for {result.availability.nights}N × {result.availability.rooms_requested}R
                             </p>
-                            <p className="text-2xl font-bold" style={{ color: 'var(--text)', fontFamily: "'DM Sans', sans-serif" }}>
+                            <p
+                              className="font-display text-gradient-navy"
+                              style={{ fontSize: '1.9rem', fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.05 }}
+                            >
                               {platform.formatCurrency(result.availability.total_price)}
                             </p>
                             <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
@@ -526,20 +537,40 @@ export default function SearchPage() {
                             </p>
                             {result.rate_info?.rate_source === 'tier_rate_card' && (
                               <p className="text-[10px] mt-1 font-medium" style={{
-                                color: result.rate_info.agent_rate_type === 'local' ? '#065f46' : '#5b21b6',
+                                color: result.rate_info.agent_rate_type === 'local' ? '#2d6a4f' : '#1d3e66',
                               }}>
-                                {result.rate_info.agent_rate_type === 'local' ? '✓ Preferred local pricing' : '● Standard B2B pricing'}
+                                <span className="inline-flex items-center gap-1">
+                                  {result.rate_info.agent_rate_type === 'local'
+                                    ? <><SealCheck size={11} weight="fill" /> Preferred local pricing</>
+                                    : <><Globe size={11} /> Standard B2B pricing</>}
+                                </span>
                               </p>
                             )}
                           </div>
                           <Button onClick={() => handleSelectRoom(result)} className="whitespace-nowrap">
                             Book Now <ArrowRight size={16} className="ml-1" />
                           </Button>
+                          <button
+                            type="button"
+                            className="text-xs text-[var(--primary)]"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              try {
+                                await addPreferredHotel({ hotel_id: result.hotel.id, destination: result.hotel.city });
+                                toast.success('Added to preferred hotels');
+                              } catch (err) {
+                                toast.error(err.response?.data?.message || 'Already preferred or failed');
+                              }
+                            }}
+                          >
+                            Prefer this hotel
+                          </button>
                         </div>
                       </div>
                     </div>
                   </div>
-                </div>
+                </GlassCard>
+                </Reveal>
               ))}
             </div>
           )}

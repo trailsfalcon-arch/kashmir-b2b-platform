@@ -53,8 +53,8 @@ function StarInput({ value, onChange }) {
         >
           <Star
             size={22}
-            fill={(hover || value) >= i ? '#f59e0b' : 'none'}
-            color={(hover || value) >= i ? '#f59e0b' : '#d1d5db'}
+            fill={(hover || value) >= i ? '#d9a22c' : 'none'}
+            color={(hover || value) >= i ? '#d9a22c' : '#e2d8c8'}
           />
         </button>
       ))}
@@ -116,7 +116,7 @@ export default function AgentRatingModal({ booking, onClose, onSubmitted }) {
 
         {/* Header */}
         <div className="px-6 py-5 rounded-t-2xl relative"
-          style={{ background: 'linear-gradient(135deg, var(--primary-dark, #0f2744), var(--primary, #1a3a5c))' }}>
+          style={{ background: 'linear-gradient(135deg, var(--primary-dark, #0f2744), var(--primary, #16365c))' }}>
           <button onClick={onClose} className="absolute top-4 right-4 text-white/50 hover:text-white">
             <X size={20} />
           </button>
@@ -129,7 +129,7 @@ export default function AgentRatingModal({ booking, onClose, onSubmitted }) {
           </p>
           {Number(avgRating) > 0 && (
             <div className="mt-2.5 flex items-center gap-2">
-              <Star size={16} fill="#f59e0b" color="#f59e0b" />
+              <Star size={16} fill="#d9a22c" color="#d9a22c" />
               <span className="text-white font-bold">{avgRating}</span>
               <span className="text-white/40 text-sm">average so far</span>
             </div>

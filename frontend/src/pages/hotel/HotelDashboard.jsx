@@ -5,6 +5,7 @@ import StatusBadge from '../../components/StatusBadge';
 import Button from '../../components/Button';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import * as echarts from 'echarts';
+import ZaalLogo from '../../components/ZaalLogo';
 import {
   Bed, ClipboardText, CalendarBlank, ArrowRight,
   Users, CreditCard, ChartBar, ArrowUpRight, ArrowDownRight,
@@ -12,13 +13,7 @@ import {
   Warning, CheckCircle, Package,
 } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
-
-const KashmirMark = ({ size = 32 }) => (
-  <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <path d="M3 25 L10 11 L14.5 17.5 L19 8 L29 25 Z" fill="currentColor" opacity="0.92" />
-    <path d="M3 27.5 Q9 25.5 16 27.5 Q23 29.5 29 27.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity="0.55" />
-  </svg>
-);
+import { Aurora, GlassCard, Reveal, CountUp, ProgressRing } from '../../components/common/Fx';
 
 function formatDateShort(dateStr) {
   if (!dateStr) return '';
@@ -53,7 +48,9 @@ export default function HotelDashboard() {
           end.toISOString().split('T')[0],
         );
         setOccupancy7(occRes.data);
-      } catch {}
+      } catch {
+        // Occupancy is optional dashboard data; keep the remaining widgets usable.
+      }
     } catch (err) {
       if (err.response?.status === 404) setNoHotel(true);
       else toast.error('Failed to load dashboard');
@@ -73,7 +70,7 @@ export default function HotelDashboard() {
         backgroundColor: '#0c1e2f',
         borderColor: 'rgba(200,150,62,0.4)',
         borderWidth: 1,
-        textStyle: { color: '#fff', fontSize: 12, fontFamily: 'DM Sans' },
+        textStyle: { color: '#fff', fontSize: 12, fontFamily: 'Geist' },
         formatter: (params) => {
           const p = params[0];
           const d = occupancy7[p.dataIndex];
@@ -89,7 +86,7 @@ export default function HotelDashboard() {
         }),
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { fontSize: 10.5, color: '#a8998e', fontFamily: 'DM Sans' },
+        axisLabel: { fontSize: 10.5, color: '#a8998e', fontFamily: 'Geist' },
       },
       yAxis: {
         type: 'value',
@@ -97,7 +94,7 @@ export default function HotelDashboard() {
         axisLine: { show: false },
         axisTick: { show: false },
         splitLine: { lineStyle: { color: '#ede8e0', type: 'dashed' } },
-        axisLabel: { fontSize: 10, color: '#a8998e', formatter: '{value}%', fontFamily: 'DM Sans' },
+        axisLabel: { fontSize: 10, color: '#a8998e', formatter: '{value}%', fontFamily: 'Geist' },
       },
       series: [{
         data: occupancy7.map(d => d.occupancy_percent),
@@ -106,7 +103,7 @@ export default function HotelDashboard() {
         itemStyle: {
           borderRadius: [6, 6, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#1a3a5c' },
+            { offset: 0, color: '#16365c' },
             { offset: 1, color: '#2d5986' },
           ]),
         },
@@ -130,15 +127,14 @@ export default function HotelDashboard() {
   if (noHotel) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
-        <div className="h-20 w-20 rounded-2xl flex items-center justify-center mb-6"
-          style={{ background: 'linear-gradient(135deg, var(--primary-dark), var(--primary))', color: 'var(--accent)', boxShadow: '0 12px 32px rgba(13,33,55,0.18)' }}>
-          <KashmirMark size={36} />
+        <div className="mb-6 flex items-center justify-center">
+          <ZaalLogo variant="icon" theme="light" size={64} />
         </div>
         <h2 className="font-display mb-2" style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.02em' }}>
-          Welcome to Kashmir B2B
+          Welcome to Zaal
         </h2>
         <p className="mb-8 max-w-sm text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          Set up your property profile to start receiving bookings from verified agents across India.
+          B2B Network for Kashmir Hospitality. Set up your property profile to start receiving bookings from verified agents.
         </p>
         <Button onClick={() => navigate('/hotel/profile')}>
           <Sparkle size={16} weight="fill" className="mr-1.5" />
@@ -156,88 +152,120 @@ export default function HotelDashboard() {
     <div className="space-y-6">
 
       {/* ── Page Header ── */}
-      <div className="flex items-end justify-between">
-        <div>
-          <p style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: '6px' }}>
-            {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </p>
-          <h1 className="font-display" style={{ fontSize: '2.4rem', fontWeight: 700, color: 'var(--primary)', letterSpacing: '-0.03em', lineHeight: 1 }}>
-            Dashboard
-          </h1>
-          <div style={{ marginTop: '8px', display: 'flex', gap: '5px', alignItems: 'center' }}>
-            <div style={{ width: '44px', height: '3px', background: 'var(--accent)', borderRadius: '2px' }} />
-            <div style={{ width: '12px', height: '3px', background: 'var(--accent)', opacity: 0.3, borderRadius: '2px' }} />
+      <div className="zaal-aurora zaal-grain relative rounded-3xl px-6 py-7 lg:px-9 lg:py-8 overflow-hidden">
+        <Aurora variant="light" />
+        <div className="absolute inset-0 zaal-mesh-dark opacity-50 pointer-events-none" />
+
+        <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
+          <div className="animate-fade-up">
+            <p style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent-text)', marginBottom: '8px' }}>
+              {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+            </p>
+            <h1
+              className="font-display text-gradient-navy"
+              style={{ fontSize: 'clamp(2.2rem, 4vw, 3.1rem)', fontWeight: 800, letterSpacing: '-0.035em', lineHeight: 0.98 }}
+            >
+              Dashboard
+            </h1>
+            <div style={{ marginTop: '12px', display: 'flex', gap: '5px', alignItems: 'center' }}>
+              <div style={{ width: '52px', height: '3px', background: 'linear-gradient(90deg, var(--accent), var(--accent-light))', borderRadius: '2px' }} />
+              <div style={{ width: '14px', height: '3px', background: 'var(--accent)', opacity: 0.35, borderRadius: '2px' }} />
+              <div style={{ width: '5px', height: '3px', background: 'var(--accent)', opacity: 0.2, borderRadius: '2px' }} />
+            </div>
           </div>
+
+          {showPending && (
+            <button
+              onClick={() => navigate('/hotel/bookings')}
+              className="btn-accent sheen active-press animate-fade-up delay-2"
+              style={{ background: 'linear-gradient(135deg, #c2820a 0%, #d9a22c 100%)' }}
+            >
+              <Warning size={15} weight="fill" />
+              {counts.pending} pending
+              <CaretRight size={13} weight="bold" />
+            </button>
+          )}
         </div>
-        {showPending && (
-          <button
-            onClick={() => navigate('/hotel/bookings')}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold"
-            style={{ background: 'var(--warning-bg)', color: 'var(--warning)', border: '1.5px solid rgba(194,130,10,0.3)' }}
-          >
-            <Warning size={15} weight="fill" />
-            {counts.pending} pending
-            <CaretRight size={13} weight="bold" />
-          </button>
-        )}
       </div>
 
       {/* ── Stat Cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
 
-        {/* Occupancy — dark navy hero */}
-        <div className="rounded-xl p-5 flex flex-col justify-between relative overflow-hidden"
-          style={{ background: 'linear-gradient(145deg, #0c1e2f 0%, #1a3a5c 100%)', boxShadow: '0 8px 28px rgba(13,33,55,0.25)', minHeight: '148px' }}>
-          <div style={{ position: 'absolute', right: '-18px', top: '-18px', width: '88px', height: '88px', borderRadius: '50%', background: 'rgba(200,150,62,0.12)' }} />
-          <div style={{ position: 'absolute', right: '18px', bottom: '-24px', width: '60px', height: '60px', borderRadius: '50%', background: 'rgba(200,150,62,0.07)' }} />
-          <p style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)', marginBottom: '8px' }}>
+        {/* Occupancy hero: liquid glass over navy, iridescent numeral */}
+        <GlassCard
+          dark
+          className="zaal-grain card-3d p-5 flex flex-col justify-between"
+          style={{ minHeight: '158px', background: 'linear-gradient(150deg, #071526 0%, #0a1d37 52%, #16365c 100%)' }}
+        >
+          <div
+            className="morph-blob absolute pointer-events-none"
+            style={{ right: '-30px', top: '-34px', width: '116px', height: '116px', background: 'radial-gradient(circle, rgba(200,150,62,0.34) 0%, transparent 70%)' }}
+          />
+          <p style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.50)', marginBottom: '8px', position: 'relative', zIndex: 2 }}>
             Tonight's Occupancy
           </p>
-          <p className="font-display" style={{ fontSize: '3.2rem', fontWeight: 700, color: 'white', letterSpacing: '-0.04em', lineHeight: 1 }}>
-            {occupancy.occupancy_percent}%
+          <p
+            className="font-display text-iridescent"
+            style={{ fontSize: '3.4rem', fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1, position: 'relative', zIndex: 2 }}
+          >
+            <CountUp value={occupancy.occupancy_percent} />%
           </p>
-          <div style={{ marginTop: '10px' }}>
-            <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.5)', marginBottom: '7px' }}>
+          <div style={{ marginTop: '12px', position: 'relative', zIndex: 2 }}>
+            <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.52)', marginBottom: '8px' }}>
               {occupancy.rooms_occupied} of {occupancy.total_rooms} rooms occupied
             </p>
-            <div style={{ height: '4px', background: 'rgba(255,255,255,0.12)', borderRadius: '4px', overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: `${Math.min(occupancy.occupancy_percent, 100)}%`, background: 'linear-gradient(90deg, #c8963e, #dba94f)', borderRadius: '4px' }} />
+            {/* scaleX rather than width, so the bar animates on the compositor */}
+            <div style={{ height: '5px', background: 'rgba(255,255,255,0.12)', borderRadius: '4px', overflow: 'hidden' }}>
+              <div
+                style={{
+                  height: '100%',
+                  transformOrigin: 'left',
+                  transform: `scaleX(${Math.min(occupancy.occupancy_percent, 100) / 100})`,
+                  transition: 'transform 1.4s cubic-bezier(0.16, 1, 0.3, 1)',
+                  background: 'linear-gradient(90deg, #c8963e, #f0cd88, #d9a22c)',
+                  borderRadius: '4px',
+                  boxShadow: '0 0 12px rgba(200,150,62,0.6)',
+                }}
+              />
             </div>
           </div>
-        </div>
+        </GlassCard>
 
-        {/* This Week — saffron accent top bar */}
-        <div className="rounded-xl p-5 flex flex-col justify-between relative overflow-hidden"
-          style={{ background: 'white', border: '1.5px solid var(--border)', boxShadow: 'var(--shadow-sm)', minHeight: '148px' }}>
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3.5px', background: 'linear-gradient(90deg, var(--accent), var(--accent-light))', borderRadius: '12px 12px 0 0' }} />
+        {/* This Week */}
+        <GlassCard
+          className="stat-card spotlight p-5 flex flex-col justify-between"
+          style={{ minHeight: '158px' }}
+        >
           <p className="section-label" style={{ marginBottom: '10px' }}>This Week</p>
-          <p className="font-display" style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--accent)', letterSpacing: '-0.02em', lineHeight: 1 }}>
-            {formatINR(revenue.this_week)}
+          <p className="font-display" style={{ fontSize: '2.05rem', fontWeight: 800, color: 'var(--accent-text)', letterSpacing: '-0.025em', lineHeight: 1 }}>
+            <CountUp value={revenue.this_week} format={(v) => formatINR(Math.round(v))} />
           </p>
-          <div className="flex items-center gap-1.5" style={{ marginTop: '8px' }}>
+          <div className="flex items-center gap-1.5" style={{ marginTop: '10px' }}>
             {weekTrend > 0 && <ArrowUpRight size={13} weight="bold" style={{ color: 'var(--success)' }} />}
             {weekTrend < 0 && <ArrowDownRight size={13} weight="bold" style={{ color: 'var(--danger)' }} />}
-            <span style={{ fontSize: '11.5px', fontWeight: 600, color: weekTrend > 0 ? 'var(--success)' : weekTrend < 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: weekTrend > 0 ? 'var(--success)' : weekTrend < 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
               {weekTrend > 0 ? '+' : ''}{weekTrend}%
             </span>
             <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>vs last week</span>
           </div>
-        </div>
+        </GlassCard>
 
-        {/* Confirmed Pipeline — green accent top bar */}
-        <div className="rounded-xl p-5 flex flex-col justify-between relative overflow-hidden"
-          style={{ background: 'white', border: '1.5px solid var(--border)', boxShadow: 'var(--shadow-sm)', minHeight: '148px' }}>
-          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3.5px', background: 'var(--success)', borderRadius: '12px 12px 0 0' }} />
+        {/* Confirmed Pipeline */}
+        <GlassCard
+          className="stat-card spotlight p-5 flex flex-col justify-between"
+          style={{ minHeight: '158px' }}
+        >
           <p className="section-label" style={{ marginBottom: '10px' }}>Confirmed Pipeline</p>
-          <p className="font-display" style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--success)', letterSpacing: '-0.02em', lineHeight: 1 }}>
-            {formatINR(revenue.confirmed_pipeline)}
+          <p className="font-display" style={{ fontSize: '2.05rem', fontWeight: 800, color: 'var(--success)', letterSpacing: '-0.025em', lineHeight: 1 }}>
+            <CountUp value={revenue.confirmed_pipeline} format={(v) => formatINR(Math.round(v))} />
           </p>
-          <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '8px' }}>{counts.confirmed} upcoming bookings</p>
-        </div>
+          <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '10px' }}>
+            {counts.confirmed} upcoming bookings
+          </p>
+        </GlassCard>
 
         {/* Booking Counts */}
-        <div className="rounded-xl p-5"
-          style={{ background: 'white', border: '1.5px solid var(--border)', boxShadow: 'var(--shadow-sm)', minHeight: '148px' }}>
+        <GlassCard className="stat-card spotlight p-5" style={{ minHeight: '158px' }}>
           <p className="section-label" style={{ marginBottom: '12px' }}>Bookings</p>
           <div className="space-y-2.5">
             {[
@@ -257,7 +285,7 @@ export default function HotelDashboard() {
               </div>
             ))}
           </div>
-        </div>
+        </GlassCard>
       </div>
 
       {/* ── Today's Operations ── */}
@@ -293,8 +321,8 @@ export default function HotelDashboard() {
             {today_ops.departures.map(d => (
               <div key={d.id} className="rounded-lg p-3.5" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
                 <div className="flex items-center gap-1.5 mb-2">
-                  <SignOut size={13} weight="bold" style={{ color: '#fcd34d' }} />
-                  <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#fcd34d' }}>Check-out</span>
+                  <SignOut size={13} weight="bold" style={{ color: '#e4bd76' }} />
+                  <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#e4bd76' }}>Check-out</span>
                 </div>
                 <p style={{ color: 'white', fontWeight: 600, fontSize: '13.5px', lineHeight: 1.3 }}>{d.guest_name}</p>
                 <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.45)', marginTop: '3px' }}>
@@ -354,12 +382,12 @@ export default function HotelDashboard() {
             </div>
             <div className="p-4 grid grid-cols-3 gap-2">
               {[
-                { icon: Bed,           label: 'Rooms',     path: '/hotel/room-types', bg: '#eef3f9', color: '#1a3a5c' },
+                { icon: Bed,           label: 'Rooms',     path: '/hotel/room-types', bg: '#eef3f9', color: '#16365c' },
                 { icon: CreditCard,    label: 'Rates',     path: '/hotel/rate-cards', bg: '#fdf4e7', color: '#c8963e' },
-                { icon: CalendarBlank, label: 'Inventory', path: '/hotel/inventory',  bg: '#eef3f9', color: '#1a3a5c' },
+                { icon: CalendarBlank, label: 'Inventory', path: '/hotel/inventory',  bg: '#eef3f9', color: '#16365c' },
                 { icon: ClipboardText, label: 'Bookings',  path: '/hotel/bookings',   bg: '#edf7f2', color: '#2d6a4f' },
                 { icon: Users,         label: 'Agents',    path: '/hotel/rate-plans', bg: '#fdf4e7', color: '#c8963e' },
-                { icon: ChartBar,      label: 'Reports',   path: '/hotel/reports',    bg: '#eef3f9', color: '#1a3a5c' },
+                { icon: ChartBar,      label: 'Reports',   path: '/hotel/reports',    bg: '#eef3f9', color: '#16365c' },
               ].map(a => (
                 <button
                   key={a.label}

@@ -24,8 +24,8 @@ function StarInput({ value, onChange }) {
           className="p-0.5 transition-transform hover:scale-110"
         >
           <Star size={22}
-            fill={(hover || value) >= i ? '#f59e0b' : 'none'}
-            color={(hover || value) >= i ? '#f59e0b' : '#d1d5db'}
+            fill={(hover || value) >= i ? '#d9a22c' : 'none'}
+            color={(hover || value) >= i ? '#d9a22c' : '#e2d8c8'}
           />
         </button>
       ))}
@@ -86,7 +86,7 @@ export default function ReviewModal({ booking, onClose, onSubmitted }) {
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[1000] p-4">
       <div className="bg-white rounded-2xl w-[540px] max-w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="bg-gradient-to-r from-[#1a1a2e] to-[#0f3460] px-6 py-5 rounded-t-2xl relative">
+        <div className="bg-gradient-to-r from-[#071526] to-[#16365c] px-6 py-5 rounded-t-2xl relative">
           <button onClick={onClose} className="absolute top-4 right-4 text-white/50 hover:text-white">
             <X size={20} />
           </button>
@@ -96,7 +96,7 @@ export default function ReviewModal({ booking, onClose, onSubmitted }) {
           </p>
           {avgRating > 0 && (
             <div className="mt-2 flex items-center gap-2">
-              <Star size={18} fill="#f59e0b" color="#f59e0b" />
+              <Star size={18} fill="#d9a22c" color="#d9a22c" />
               <span className="text-white font-bold text-lg">{avgRating}</span>
               <span className="text-white/40 text-sm">average</span>
             </div>
@@ -172,7 +172,7 @@ export default function ReviewModal({ booking, onClose, onSubmitted }) {
               Cancel
             </button>
             <button onClick={handleSubmit} disabled={submitting}
-              className="flex-1 py-2.5 bg-[#1e3a5f] text-white rounded-lg font-semibold text-sm hover:bg-[#0f3460] transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+              className="flex-1 py-2.5 bg-[#16365c] text-white rounded-lg font-semibold text-sm hover:bg-[#16365c] transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
               {submitting ? 'Submitting...' : (
                 <><CheckCircle2 size={16} /> Submit Review</>
               )}

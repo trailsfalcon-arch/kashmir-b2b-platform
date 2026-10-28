@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { listAgents, approveAgent, rejectAgent, setAgentTier, toggleAgentActive } from '../../api/admin';
+import PageHeader from '../../components/PageHeader';
 import {
   Users, Search, CheckCircle2, XCircle, Shield, MapPin, Clock,
   ChevronDown, MoreVertical, Filter, Mail, Phone, Building2, Eye,
@@ -18,21 +19,29 @@ export default function AdminAgents() {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const limit = 20;
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, tierFilter]);
 
   useEffect(() => {
     loadAgents();
-  }, [statusFilter, tierFilter]);
+  }, [statusFilter, tierFilter, page]);
 
   const loadAgents = async () => {
     setLoading(true);
     try {
-      const params = {};
+      const params = { page, limit };
       if (statusFilter) params.status = statusFilter;
       if (tierFilter) params.agent_type = tierFilter;
       if (search) params.search = search;
       const { data } = await listAgents(params);
-      setAgents(data.agents);
-      setCount(data.count);
+      setAgents(data.agents || []);
+      setCount(data.count ?? data.total ?? 0);
+      setTotalPages(data.total_pages || 1);
     } catch (err) {
       console.error('Failed to load agents', err);
     } finally {
@@ -42,6 +51,7 @@ export default function AdminAgents() {
 
   const handleSearch = (e) => {
     e.preventDefault();
+    setPage(1);
     loadAgents();
   };
 
@@ -96,11 +106,11 @@ export default function AdminAgents() {
 
   const StatusBadge = ({ status }) => {
     const styles = {
-      approved: { bg: '#d1fae5', color: '#065f46', label: 'Approved' },
-      pending: { bg: '#fef3c7', color: '#92400e', label: 'Pending' },
-      rejected: { bg: '#fee2e2', color: '#991b1b', label: 'Rejected' },
-      not_submitted: { bg: '#f3f4f6', color: '#6b7280', label: 'Not Submitted' },
-      under_review: { bg: '#dbeafe', color: '#1e40af', label: 'Under Review' },
+      approved: { bg: '#edf7f2', color: '#2d6a4f', label: 'Approved' },
+      pending: { bg: '#fef9ec', color: '#9a5b07', label: 'Pending' },
+      rejected: { bg: '#fdf2f3', color: '#b3263a', label: 'Rejected' },
+      not_submitted: { bg: '#f5f1e8', color: '#6e675f', label: 'Not Submitted' },
+      under_review: { bg: '#e2eaf4', color: '#1e40af', label: 'Under Review' },
     };
     const s = styles[status] || styles.not_submitted;
     return (
@@ -114,12 +124,12 @@ export default function AdminAgents() {
   };
 
   const TierBadge = ({ type }) => {
-    if (!type) return <span style={{ color: '#9ca3af', fontSize: '12px' }}>Not Set</span>;
+    if (!type) return <span style={{ color: '#9e9488', fontSize: '12px' }}>Not Set</span>;
     const isLocal = type === 'local';
     return (
       <span style={{
-        background: isLocal ? '#d1fae5' : '#ede9fe',
-        color: isLocal ? '#065f46' : '#5b21b6',
+        background: isLocal ? '#edf7f2' : '#e2eaf4',
+        color: isLocal ? '#2d6a4f' : '#1d3e66',
         padding: '4px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 600,
       }}>
         {isLocal ? 'Local DMC' : 'Outbound'}
@@ -129,30 +139,32 @@ export default function AdminAgents() {
 
   return (
     <div>
-      <div style={{ marginBottom: '20px' }}>
-        <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#111827', margin: 0 }}>Agent Management</h1>
-        <p style={{ color: '#6b7280', marginTop: '4px', fontSize: '14px' }}>{count} agents total</p>
-      </div>
+      <PageHeader
+        className="mb-6"
+        eyebrow="Platform"
+        title="Agent Management"
+        description={<>{count} agents total</>}
+      />
 
       {/* Filters */}
       <div style={{
-        background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb',
+        background: '#fff', borderRadius: '12px', border: '1px solid #e8e1d5',
         padding: '12px', marginBottom: '16px',
       }}>
         <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
           <div style={{ position: 'relative', flex: 1 }}>
-            <Search size={16} color="#9ca3af" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
+            <Search size={16} color="#9e9488" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
             <input
               type="text" placeholder="Search..."
               value={search} onChange={(e) => setSearch(e.target.value)}
               style={{
-                width: '100%', padding: '9px 9px 9px 32px', border: '1px solid #d1d5db',
+                width: '100%', padding: '9px 9px 9px 32px', border: '1px solid #e2d8c8',
                 borderRadius: '8px', fontSize: '14px', outline: 'none',
               }}
             />
           </div>
           <button type="submit" style={{
-            background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: '8px',
+            background: '#16365c', color: '#fff', border: 'none', borderRadius: '8px',
             padding: '9px 16px', fontWeight: 600, cursor: 'pointer', fontSize: '14px',
             whiteSpace: 'nowrap',
           }}>
@@ -164,7 +176,7 @@ export default function AdminAgents() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             style={{
-              flex: 1, padding: '9px 8px', border: '1px solid #d1d5db', borderRadius: '8px',
+              flex: 1, padding: '9px 8px', border: '1px solid #e2d8c8', borderRadius: '8px',
               fontSize: '13px', outline: 'none', cursor: 'pointer', background: '#fff',
             }}
           >
@@ -178,7 +190,7 @@ export default function AdminAgents() {
             value={tierFilter}
             onChange={(e) => setTierFilter(e.target.value)}
             style={{
-              flex: 1, padding: '9px 8px', border: '1px solid #d1d5db', borderRadius: '8px',
+              flex: 1, padding: '9px 8px', border: '1px solid #e2d8c8', borderRadius: '8px',
               fontSize: '13px', outline: 'none', cursor: 'pointer', background: '#fff',
             }}
           >
@@ -190,40 +202,40 @@ export default function AdminAgents() {
       </div>
 
       {/* Agent List — Desktop Table */}
-      <div className="hidden lg:block" style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb', overflow: 'hidden' }}>
+      <div className="hidden lg:block" style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e8e1d5', overflow: 'hidden' }}>
         {loading ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: '#9ca3af' }}>Loading agents...</div>
+          <div style={{ padding: '40px', textAlign: 'center', color: '#9e9488' }}>Loading agents...</div>
         ) : agents.length === 0 ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: '#9ca3af' }}>No agents found</div>
+          <div style={{ padding: '40px', textAlign: 'center', color: '#9e9488' }}>No agents found</div>
         ) : (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
-              <tr style={{ borderBottom: '2px solid #e5e7eb', background: '#f9fafb' }}>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6b7280' }}>Agent</th>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6b7280' }}>Contact</th>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6b7280' }}>Tier</th>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6b7280' }}>Status</th>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6b7280' }}>Joined</th>
-                <th style={{ padding: '12px 16px', textAlign: 'right', fontSize: '13px', fontWeight: 600, color: '#6b7280' }}>Actions</th>
+              <tr style={{ borderBottom: '2px solid #e8e1d5', background: '#fcfbf8' }}>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6e675f' }}>Agent</th>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6e675f' }}>Contact</th>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6e675f' }}>Tier</th>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6e675f' }}>Status</th>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: 600, color: '#6e675f' }}>Joined</th>
+                <th style={{ padding: '12px 16px', textAlign: 'right', fontSize: '13px', fontWeight: 600, color: '#6e675f' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {agents.map((agent) => (
-                <tr key={agent.id} style={{ borderBottom: '1px solid #f3f4f6' }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = '#f9fafb'}
+                <tr key={agent.id} style={{ borderBottom: '1px solid #f5f1e8' }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = '#fcfbf8'}
                   onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                 >
                   <td style={{ padding: '14px 16px' }}>
-                    <div style={{ fontWeight: 600, color: '#111827', fontSize: '14px' }}>{agent.name}</div>
-                    <div style={{ fontSize: '13px', color: '#6b7280' }}>
+                    <div style={{ fontWeight: 600, color: '#0a1d37', fontSize: '14px' }}>{agent.name}</div>
+                    <div style={{ fontSize: '13px', color: '#6e675f' }}>
                       {agent.company_name || '—'} {agent.city && `· ${agent.city}`}
                     </div>
                   </td>
                   <td style={{ padding: '14px 16px' }}>
-                    <div style={{ fontSize: '13px', color: '#374151', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <div style={{ fontSize: '13px', color: '#4a443e', display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <Mail size={12} /> {agent.email}
                     </div>
-                    <div style={{ fontSize: '13px', color: '#6b7280', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                    <div style={{ fontSize: '13px', color: '#6e675f', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                       <Phone size={12} /> {agent.phone || '—'}
                     </div>
                   </td>
@@ -233,7 +245,7 @@ export default function AdminAgents() {
                   <td style={{ padding: '14px 16px' }}>
                     <StatusBadge status={agent.verification_status} />
                   </td>
-                  <td style={{ padding: '14px 16px', fontSize: '13px', color: '#6b7280' }}>
+                  <td style={{ padding: '14px 16px', fontSize: '13px', color: '#6e675f' }}>
                     {agent.created_at ? new Date(agent.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
                   </td>
                   <td style={{ padding: '14px 16px', textAlign: 'right' }}>
@@ -244,7 +256,7 @@ export default function AdminAgents() {
                             onClick={() => handleApprove(agent.id)}
                             disabled={actionLoading}
                             style={{
-                              background: '#10b981', color: '#fff', border: 'none', borderRadius: '6px',
+                              background: '#3a8563', color: '#fff', border: 'none', borderRadius: '6px',
                               padding: '6px 12px', fontSize: '12px', fontWeight: 600, cursor: 'pointer',
                             }}
                           >
@@ -253,7 +265,7 @@ export default function AdminAgents() {
                           <button
                             onClick={() => { setSelectedAgent(agent.id); setShowRejectModal(true); }}
                             style={{
-                              background: '#ef4444', color: '#fff', border: 'none', borderRadius: '6px',
+                              background: '#c93a4e', color: '#fff', border: 'none', borderRadius: '6px',
                               padding: '6px 12px', fontSize: '12px', fontWeight: 600, cursor: 'pointer',
                             }}
                           >
@@ -265,7 +277,7 @@ export default function AdminAgents() {
                         value={agent.agent_type || ''}
                         onChange={(e) => handleSetTier(agent.id, e.target.value)}
                         style={{
-                          padding: '6px 8px', border: '1px solid #d1d5db', borderRadius: '6px',
+                          padding: '6px 8px', border: '1px solid #e2d8c8', borderRadius: '6px',
                           fontSize: '12px', cursor: 'pointer', background: '#fff',
                         }}
                       >
@@ -276,8 +288,8 @@ export default function AdminAgents() {
                       <button
                         onClick={() => handleToggleActive(agent.id)}
                         style={{
-                          background: agent.is_active ? '#fee2e2' : '#d1fae5',
-                          color: agent.is_active ? '#991b1b' : '#065f46',
+                          background: agent.is_active ? '#fdf2f3' : '#edf7f2',
+                          color: agent.is_active ? '#b3263a' : '#2d6a4f',
                           border: 'none', borderRadius: '6px',
                           padding: '6px 12px', fontSize: '12px', fontWeight: 600, cursor: 'pointer',
                         }}
@@ -296,20 +308,20 @@ export default function AdminAgents() {
       {/* Agent List — Mobile Cards */}
       <div className="lg:hidden" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {loading ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: '#9ca3af', background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb' }}>Loading...</div>
+          <div style={{ padding: '40px', textAlign: 'center', color: '#9e9488', background: '#fff', borderRadius: '12px', border: '1px solid #e8e1d5' }}>Loading...</div>
         ) : agents.length === 0 ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: '#9ca3af', background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb' }}>No agents found</div>
+          <div style={{ padding: '40px', textAlign: 'center', color: '#9e9488', background: '#fff', borderRadius: '12px', border: '1px solid #e8e1d5' }}>No agents found</div>
         ) : (
           agents.map((agent) => (
             <div key={agent.id} style={{
-              background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb',
+              background: '#fff', borderRadius: '12px', border: '1px solid #e8e1d5',
               padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px',
             }}>
               {/* Agent header */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ fontWeight: 700, color: '#111827', fontSize: '15px' }}>{agent.name}</div>
-                  <div style={{ fontSize: '13px', color: '#6b7280', marginTop: '2px' }}>
+                  <div style={{ fontWeight: 700, color: '#0a1d37', fontSize: '15px' }}>{agent.name}</div>
+                  <div style={{ fontSize: '13px', color: '#6e675f', marginTop: '2px' }}>
                     {agent.company_name || '—'} {agent.city && `· ${agent.city}`}
                   </div>
                 </div>
@@ -318,30 +330,30 @@ export default function AdminAgents() {
 
               {/* Contact + tier */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <div style={{ fontSize: '13px', color: '#374151', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Mail size={13} color="#9ca3af" /> {agent.email}
+                <div style={{ fontSize: '13px', color: '#4a443e', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Mail size={13} color="#9e9488" /> {agent.email}
                 </div>
-                <div style={{ fontSize: '13px', color: '#374151', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Phone size={13} color="#9ca3af" /> {agent.phone || '—'}
+                <div style={{ fontSize: '13px', color: '#4a443e', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Phone size={13} color="#9e9488" /> {agent.phone || '—'}
                 </div>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <TierBadge type={agent.agent_type} />
-                <span style={{ fontSize: '12px', color: '#9ca3af' }}>
+                <span style={{ fontSize: '12px', color: '#9e9488' }}>
                   Joined {agent.created_at ? new Date(agent.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
                 </span>
               </div>
 
               {/* Actions */}
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', borderTop: '1px solid #f3f4f6', paddingTop: '12px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', borderTop: '1px solid #f5f1e8', paddingTop: '12px' }}>
                 {(agent.verification_status === 'pending' || agent.verification_status === 'not_submitted') && (
                   <>
                     <button
                       onClick={() => handleApprove(agent.id)}
                       disabled={actionLoading}
                       style={{
-                        background: '#10b981', color: '#fff', border: 'none', borderRadius: '8px',
+                        background: '#3a8563', color: '#fff', border: 'none', borderRadius: '8px',
                         padding: '8px 16px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', flex: 1,
                       }}
                     >
@@ -350,7 +362,7 @@ export default function AdminAgents() {
                     <button
                       onClick={() => { setSelectedAgent(agent.id); setShowRejectModal(true); }}
                       style={{
-                        background: '#ef4444', color: '#fff', border: 'none', borderRadius: '8px',
+                        background: '#c93a4e', color: '#fff', border: 'none', borderRadius: '8px',
                         padding: '8px 16px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', flex: 1,
                       }}
                     >
@@ -362,7 +374,7 @@ export default function AdminAgents() {
                   value={agent.agent_type || ''}
                   onChange={(e) => handleSetTier(agent.id, e.target.value)}
                   style={{
-                    padding: '8px 10px', border: '1px solid #d1d5db', borderRadius: '8px',
+                    padding: '8px 10px', border: '1px solid #e2d8c8', borderRadius: '8px',
                     fontSize: '13px', cursor: 'pointer', background: '#fff', flex: 1,
                   }}
                 >
@@ -373,8 +385,8 @@ export default function AdminAgents() {
                 <button
                   onClick={() => handleToggleActive(agent.id)}
                   style={{
-                    background: agent.is_active ? '#fee2e2' : '#d1fae5',
-                    color: agent.is_active ? '#991b1b' : '#065f46',
+                    background: agent.is_active ? '#fdf2f3' : '#edf7f2',
+                    color: agent.is_active ? '#b3263a' : '#2d6a4f',
                     border: 'none', borderRadius: '8px',
                     padding: '8px 16px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', flex: 1,
                   }}
@@ -387,6 +399,43 @@ export default function AdminAgents() {
         )}
       </div>
 
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div style={{
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          background: '#fff', padding: '12px 20px', borderRadius: '12px',
+          border: '1px solid #e8e1d5', marginTop: '16px',
+        }}>
+          <span style={{ fontSize: '13px', color: '#6e675f' }}>
+            Showing page <strong style={{ color: '#0a1d37' }}>{page}</strong> of <strong style={{ color: '#0a1d37' }}>{totalPages}</strong> ({count} total agents)
+          </span>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              style={{
+                padding: '6px 14px', borderRadius: '6px', fontSize: '13px', fontWeight: 600,
+                border: '1px solid #e2d8c8', background: page <= 1 ? '#f5f1e8' : '#fff',
+                color: page <= 1 ? '#9e9488' : '#4a443e', cursor: page <= 1 ? 'not-allowed' : 'pointer',
+              }}
+            >
+              Previous
+            </button>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+              style={{
+                padding: '6px 14px', borderRadius: '6px', fontSize: '13px', fontWeight: 600,
+                border: '1px solid #e2d8c8', background: page >= totalPages ? '#f5f1e8' : '#fff',
+                color: page >= totalPages ? '#9e9488' : '#4a443e', cursor: page >= totalPages ? 'not-allowed' : 'pointer',
+              }}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Reject Modal */}
       {showRejectModal && (
         <div style={{
@@ -397,8 +446,8 @@ export default function AdminAgents() {
           <div style={{
             background: '#fff', borderRadius: '16px', padding: '24px', width: '440px', maxWidth: '100%',
           }}>
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: 700, color: '#111827' }}>Reject Agent</h3>
-            <p style={{ color: '#6b7280', fontSize: '14px', marginBottom: '16px' }}>
+            <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: 700, color: '#0a1d37' }}>Reject Agent</h3>
+            <p style={{ color: '#6e675f', fontSize: '14px', marginBottom: '16px' }}>
               Please provide a reason for rejecting this agent.
             </p>
             <textarea
@@ -407,7 +456,7 @@ export default function AdminAgents() {
               placeholder="Reason for rejection..."
               rows={4}
               style={{
-                width: '100%', padding: '12px', border: '1px solid #d1d5db', borderRadius: '8px',
+                width: '100%', padding: '12px', border: '1px solid #e2d8c8', borderRadius: '8px',
                 fontSize: '14px', outline: 'none', resize: 'vertical', marginBottom: '16px',
                 boxSizing: 'border-box',
               }}
@@ -416,7 +465,7 @@ export default function AdminAgents() {
               <button
                 onClick={() => { setShowRejectModal(false); setRejectReason(''); setSelectedAgent(null); }}
                 style={{
-                  background: '#f3f4f6', color: '#374151', border: 'none', borderRadius: '8px',
+                  background: '#f5f1e8', color: '#4a443e', border: 'none', borderRadius: '8px',
                   padding: '10px 20px', fontWeight: 600, cursor: 'pointer', fontSize: '14px',
                 }}
               >
@@ -426,7 +475,7 @@ export default function AdminAgents() {
                 onClick={handleReject}
                 disabled={actionLoading}
                 style={{
-                  background: '#ef4444', color: '#fff', border: 'none', borderRadius: '8px',
+                  background: '#c93a4e', color: '#fff', border: 'none', borderRadius: '8px',
                   padding: '10px 20px', fontWeight: 600, cursor: 'pointer', fontSize: '14px',
                 }}
               >

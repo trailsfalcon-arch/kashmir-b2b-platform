@@ -1,14 +1,27 @@
-export default function Select({ label, error, children, className = '', ...props }) {
+import { useId } from 'react';
+
+/** Select. Same props as before (label, error, children, className). */
+export default function Select({ label, error, hint, children, className = '', id, ...props }) {
+  const autoId = useId();
+  const selectId = id || autoId;
+
   return (
     <div className={className}>
-      {label && <label className="block text-sm font-medium text-[var(--text)] mb-1.5">{label}</label>}
+      {label && (
+        <label htmlFor={selectId} className="field-label capitalize">
+          {label}
+          {props.required && <span className="text-[var(--accent-text)] ml-0.5">*</span>}
+        </label>
+      )}
       <select
-        className={`w-full px-3 py-2 rounded-lg border text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent ${error ? 'border-red-400 bg-red-50' : 'border-[var(--border)] bg-white'}`}
+        id={selectId}
+        aria-invalid={error ? 'true' : undefined}
+        className="input-base cursor-pointer"
         {...props}
       >
         {children}
       </select>
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {error ? <p className="field-error">{error}</p> : hint ? <p className="field-hint">{hint}</p> : null}
     </div>
   );
 }

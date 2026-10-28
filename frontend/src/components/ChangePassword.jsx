@@ -21,9 +21,9 @@ export default function ChangePassword() {
     if (/[A-Z]/.test(pw)) score++;
     if (/[0-9]/.test(pw)) score++;
     if (/[^A-Za-z0-9]/.test(pw)) score++;
-    if (score <= 2) return { label: 'Weak', color: '#ef4444', width: '33%' };
-    if (score <= 3) return { label: 'Medium', color: '#f59e0b', width: '66%' };
-    return { label: 'Strong', color: '#10b981', width: '100%' };
+    if (score <= 2) return { label: 'Weak', color: '#c93a4e', width: '33%' };
+    if (score <= 3) return { label: 'Medium', color: '#d9a22c', width: '66%' };
+    return { label: 'Strong', color: '#3a8563', width: '100%' };
   };
 
   const strength = passwordStrength(form.new_password);

@@ -7,6 +7,8 @@ import Select from '../../components/Select';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { ChevronLeft, ChevronRight, Calendar, Minus, Plus, Info, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PageHeader from '../../components/PageHeader';
+import Segmented from '../../components/Segmented';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -203,12 +205,14 @@ export default function InventoryPage() {
           }
         }
       } else {
-        await setInventory({
-          room_type_id: selectedRT,
-          start_date: sortedDates[0],
-          end_date: sortedDates[sortedDates.length - 1],
-          available_rooms: count,
-        });
+        for (const d of sortedDates) {
+          await setInventory({
+            room_type_id: selectedRT,
+            start_date: d,
+            end_date: d,
+            available_rooms: count,
+          });
+        }
       }
 
       // Optimistic update
@@ -266,34 +270,20 @@ export default function InventoryPage() {
 
   return (
     <div className="select-none" onMouseUp={handleMouseUp}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Inventory Management</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Set room availability per day or across a date range</p>
-        </div>
-        <div className="flex items-center bg-[var(--surface-alt)] rounded-lg p-1 text-sm">
-          <button
-            onClick={() => { setSelectionMode('single'); clearSelection(); }}
-            className={`px-3 py-1.5 rounded-md font-medium transition-all ${
-              selectionMode === 'single'
-                ? 'bg-white text-[var(--text)] shadow-sm'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-            }`}
-          >
-            Per Day
-          </button>
-          <button
-            onClick={() => { setSelectionMode('range'); clearSelection(); }}
-            className={`px-3 py-1.5 rounded-md font-medium transition-all ${
-              selectionMode === 'range'
-                ? 'bg-white text-[var(--text)] shadow-sm'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-            }`}
-          >
-            Date Range
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        className="mb-6"
+        eyebrow="Availability"
+        title="Inventory Management"
+        description="Set room availability per day or across a date range"
+        actions={
+          <Segmented
+            ariaLabel="Selection mode"
+            value={selectionMode}
+            onChange={(v) => { setSelectionMode(v); clearSelection(); }}
+            options={[{ value: 'single', label: 'Per day' }, { value: 'range', label: 'Date range' }]}
+          />
+        }
+      />
 
       <div className="mb-5">
         <Select
@@ -308,7 +298,7 @@ export default function InventoryPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-5">
         {/* Calendar */}
-        <div className="bg-white rounded-xl border border-[var(--border)] shadow-sm overflow-hidden">
+        <div className="card card-static overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
             <div className="flex items-center gap-3">
               <h2 className="text-lg font-bold text-[var(--text)]">{MONTHS[viewMonth]} {viewYear}</h2>
@@ -415,7 +405,7 @@ export default function InventoryPage() {
 
         {/* Sidebar */}
         <div className="space-y-4">
-          <div className="bg-white rounded-xl border border-[var(--border)] shadow-sm p-5">
+          <div className="card card-static p-5">
             <h3 className="text-sm font-semibold text-[var(--text)] mb-3 flex items-center gap-2">
               <Calendar size={16} className="text-[var(--primary)]" />
               Set Inventory
@@ -508,7 +498,7 @@ export default function InventoryPage() {
           </div>
 
           {selectedRoomType && (
-            <div className="bg-white rounded-xl border border-[var(--border)] shadow-sm p-5">
+            <div className="card card-static p-5">
               <h3 className="text-sm font-semibold text-[var(--text)] mb-3">Room Info</h3>
               <div className="space-y-2.5">
                 {[

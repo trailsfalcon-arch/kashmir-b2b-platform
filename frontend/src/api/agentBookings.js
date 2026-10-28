@@ -6,3 +6,4 @@ export const getAgentBookings = (status) =>
 export const confirmBookingByAgent = (id) => api.patch(`/bookings/${id}/confirm`);
 export const releaseHold = (id) => api.delete(`/bookings/${id}/hold`);
 export const getBookingById = (id) => api.get(`/bookings/${id}`);
+export const cancelBooking = (id, data) => api.patch(`/bookings/${id}/cancel`, data);

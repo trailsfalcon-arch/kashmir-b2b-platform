@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getHotelBookings, confirmBooking, cancelBooking, checkIn, checkOut } from '../../api/bookings';
+import { getHotelBookings, confirmBooking, cancelBooking, checkIn, checkOut, markNoShow } from '../../api/bookings';
 import { getMyAgentRatings } from '../../api/agentRatings';
 import Card from '../../components/Card';
 import Button from '../../components/Button';
@@ -11,6 +11,8 @@ import LoadingSpinner from '../../components/LoadingSpinner';
 import AgentRatingModal from '../../components/AgentRatingModal';
 import { ClipboardList, Check, X, LogIn, LogOut, Star } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PageHeader from '../../components/PageHeader';
+import Segmented from '../../components/Segmented';
 
 export default function BookingsPage() {
   const [bookings, setBookings] = useState([]);
@@ -96,29 +98,36 @@ export default function BookingsPage() {
     }
   };
 
+  const handleNoShow = async (id) => {
+    if (!confirm('Mark this booking as no-show? Rooms stay deducted.')) return;
+    try {
+      await markNoShow(id);
+      toast.success('Marked no-show');
+      loadData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed');
+    }
+  };
+
   const filters = ['', 'pending', 'confirmed', 'held', 'completed', 'cancelled'];
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">Bookings</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Manage incoming bookings</p>
-        </div>
-      </div>
+      <PageHeader
+        className="mb-6"
+        eyebrow="Reservations"
+        title="Bookings"
+        description="Manage incoming bookings"
+      />
 
       {/* Filters */}
-      <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
-        {filters.map((f) => (
-          <button key={f} onClick={() => setFilter(f)}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
-              filter === f
-                ? 'bg-[var(--primary)] text-white'
-                : 'bg-white border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--surface-alt)]'
-            }`}>
-            {f || 'All'}
-          </button>
-        ))}
+      <div className="mb-6 overflow-x-auto pb-1">
+        <Segmented
+          ariaLabel="Filter bookings by status"
+          value={filter}
+          onChange={setFilter}
+          options={filters.map((f) => ({ value: f, label: f ? f[0].toUpperCase() + f.slice(1) : 'All' }))}
+        />
       </div>
 
       {loading ? <LoadingSpinner /> : bookings.length === 0 ? (
@@ -130,7 +139,7 @@ export default function BookingsPage() {
             const canRate = b.status === 'completed' && !isRated;
 
             return (
-              <div key={b.id} className="bg-white rounded-xl border border-[var(--border)] p-5">
+              <div key={b.id} className="card p-5">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2 flex-wrap">
@@ -171,9 +180,12 @@ export default function BookingsPage() {
 
                     {/* Check-in */}
                     {b.status === 'confirmed' && !b.checked_in_at && (
-                      <Button size="sm" variant="accent" onClick={() => handleCheckIn(b.id)}>
-                        <LogIn size={14} className="mr-1" /> Check-in
-                      </Button>
+                      <>
+                        <Button size="sm" variant="accent" onClick={() => handleCheckIn(b.id)}>
+                          <LogIn size={14} className="mr-1" /> Check-in
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => handleNoShow(b.id)}>No-show</Button>
+                      </>
                     )}
 
                     {/* Check-out */}

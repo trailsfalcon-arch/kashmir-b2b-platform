@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -5,10 +6,16 @@ import {
   CheckCircle2, AlertTriangle, Calendar
 } from 'lucide-react';
 import ChangePassword from '../../components/ChangePassword';
+import Button from '../../components/Button';
+import Input from '../../components/Input';
+import { updateUser } from '../../api/users';
+import toast from 'react-hot-toast';
+import PageHeader from '../../components/PageHeader';
 
 export default function AgentProfilePage() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
+  const [edit, setEdit] = useState(null);
 
   if (!user) return null;
 
@@ -24,15 +31,16 @@ export default function AgentProfilePage() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[var(--text)]">My Profile</h1>
-        <p className="text-sm text-[var(--text-secondary)]">Your account and company information</p>
-      </div>
+      <PageHeader
+        eyebrow="Your agency"
+        title="My Profile"
+        description="Your account and company information"
+      />
 
       {/* Profile card */}
-      <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+      <div className="card card-static overflow-hidden">
         {/* Header */}
-        <div className="bg-gradient-to-r from-[#1a1a2e] to-[#0f3460] px-6 py-8">
+        <div className="bg-gradient-to-r from-[#071526] to-[#16365c] px-6 py-8">
           <div className="flex items-center gap-4">
             <div className="h-16 w-16 rounded-full bg-[var(--accent)] flex items-center justify-center text-white text-2xl font-bold shadow-lg">
               {user.name?.[0]?.toUpperCase() || 'A'}
@@ -72,12 +80,39 @@ export default function AgentProfilePage() {
             ))}
           </div>
 
-          {user.address && (
+          {user.address && !edit && (
             <div className="mt-4 bg-[var(--surface-alt)] rounded-lg p-4">
               <p className="text-xs text-[var(--text-secondary)] mb-1">Address</p>
               <p className="text-sm text-[var(--text)]">{user.address}</p>
             </div>
           )}
+          <div className="mt-4">
+            {edit ? (
+              <form className="space-y-3" onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await updateUser(user.id, edit);
+                  await refreshUser();
+                  setEdit(null);
+                  toast.success('Profile updated');
+                } catch (err) {
+                  toast.error(err.response?.data?.message || 'Update failed');
+                }
+              }}>
+                <Input label="Name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+                <Input label="Phone" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} />
+                <Input label="Company" value={edit.company_name || ''} onChange={(e) => setEdit({ ...edit, company_name: e.target.value })} />
+                <Input label="City" value={edit.city || ''} onChange={(e) => setEdit({ ...edit, city: e.target.value })} />
+                <Input label="Address" value={edit.address || ''} onChange={(e) => setEdit({ ...edit, address: e.target.value })} />
+                <div className="flex gap-2">
+                  <Button type="submit">Save</Button>
+                  <Button type="button" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
+                </div>
+              </form>
+            ) : (
+              <Button variant="secondary" onClick={() => setEdit({ name: user.name, phone: user.phone, company_name: user.company_name, city: user.city, address: user.address })}>Edit profile</Button>
+            )}
+          </div>
 
           <div className="mt-6 pt-4 border-t border-[var(--border)] flex items-center justify-between">
             <div className="text-xs text-[var(--text-secondary)]">

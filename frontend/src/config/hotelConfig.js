@@ -16,16 +16,16 @@
 // ═══════════════════════════════════════════════════
 
 export const ACCOMMODATION_TYPES = [
-  { value: 'hotel',      label: 'Hotel',            icon: '🏨', description: 'Standard hotel property' },
-  { value: 'resort',     label: 'Resort',            icon: '🌴', description: 'Full-service resort with leisure facilities' },
-  { value: 'houseboat',  label: 'Houseboat',         icon: '🛶', description: 'Traditional Dal Lake or river houseboat' },
-  { value: 'camp',       label: 'Camp / Glamping',   icon: '⛺', description: 'Tented camp, glamping or eco-camp' },
-  { value: 'guesthouse', label: 'Guesthouse',        icon: '🏠', description: 'Smaller, family-run guesthouse' },
-  { value: 'homestay',   label: 'Homestay',          icon: '🏡', description: 'Stay in a local family home' },
-  { value: 'villa',      label: 'Villa',             icon: '🏘️', description: 'Private villa or vacation rental' },
-  { value: 'heritage',   label: 'Heritage Property', icon: '🏯', description: 'Historic palace, haveli or heritage building' },
-  { value: 'boutique',   label: 'Boutique Property', icon: '✨', description: 'Unique, design-led intimate property' },
-  { value: 'hostel',     label: 'Hostel',            icon: '🎒', description: 'Budget shared accommodation' },
+  { value: 'hotel',      label: 'Hotel',            description: 'Standard hotel property' },
+  { value: 'resort',     label: 'Resort',           description: 'Full-service resort with leisure facilities' },
+  { value: 'houseboat',  label: 'Houseboat',        description: 'Traditional Dal Lake or river houseboat' },
+  { value: 'camp',       label: 'Camp / Glamping',  description: 'Tented camp, glamping or eco-camp' },
+  { value: 'guesthouse', label: 'Guesthouse',       description: 'Smaller, family-run guesthouse' },
+  { value: 'homestay',   label: 'Homestay',         description: 'Stay in a local family home' },
+  { value: 'villa',      label: 'Villa',            description: 'Private villa or vacation rental' },
+  { value: 'heritage',   label: 'Heritage Property', description: 'Historic palace, haveli or heritage building' },
+  { value: 'boutique',   label: 'Boutique Property', description: 'Unique, design-led intimate property' },
+  { value: 'hostel',     label: 'Hostel',           description: 'Budget shared accommodation' },
 ];
 
 export function getAccommodationTypeInfo(value) {
@@ -35,12 +35,14 @@ export function getAccommodationTypeInfo(value) {
 // ═══════════════════════════════════════════════════
 // TRACK 1: MARKET CATEGORIES (platform's own tier system)
 // ═══════════════════════════════════════════════════
+// Tier ladder: each step gets richer, and every pair stays distinguishable.
+// sand -> chinar green -> navy -> wine -> gold. All foregrounds pass 4.5:1 on their backgrounds.
 export const MARKET_CATEGORIES = [
-  { value: 'budget',   label: 'Budget',   color: '#6b7280', bg: '#f3f4f6', description: 'Basic, affordable accommodation' },
-  { value: 'standard', label: 'Standard', color: '#92400e', bg: '#fef3c7', description: 'Comfortable rooms with essential amenities' },
-  { value: 'deluxe',   label: 'Deluxe',   color: '#1e40af', bg: '#dbeafe', description: 'Well-appointed rooms with good services' },
-  { value: 'premium',  label: 'Premium',  color: '#5b21b6', bg: '#ede9fe', description: 'Superior facilities and full-service dining' },
-  { value: 'luxury',   label: 'Luxury',   color: '#b45309', bg: '#fef3c7', description: 'Top-tier facilities, spa, pool, fine dining' },
+  { value: 'budget',   label: 'Budget',   color: '#6e675f', bg: '#f5f1e8', description: 'Basic, affordable accommodation' },
+  { value: 'standard', label: 'Standard', color: '#2d6a4f', bg: '#edf7f2', description: 'Comfortable rooms with essential amenities' },
+  { value: 'deluxe',   label: 'Deluxe',   color: '#1d3e66', bg: '#e2eaf4', description: 'Well-appointed rooms with good services' },
+  { value: 'premium',  label: 'Premium',  color: '#7a2336', bg: '#f8e8eb', description: 'Superior facilities and full-service dining' },
+  { value: 'luxury',   label: 'Luxury',   color: '#8a6520', bg: '#f6ecd6', description: 'Top-tier facilities, spa, pool, fine dining' },
 ];
 
 export function getMarketCategoryInfo(value) {

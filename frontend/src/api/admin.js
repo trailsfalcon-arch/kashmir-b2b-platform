@@ -31,7 +31,15 @@ export const rejectHotelUser = (id, reason) => api.patch(`/admin/hotel-users/${i
 // Category Upgrade Requests
 export const listUpgradeRequests = (params) => api.get('/admin/upgrade-requests', { params });
 export const approveUpgradeRequest = (id, notes) => api.patch(`/admin/upgrade-requests/${id}/approve`, { notes });
-export const rejectUpgradeRequest = (id, notes) => api.patch(`/admin/upgrade-requests/${id}/reject`, { notes });
+export const rejectUpgradeRequest = (id, reason) => api.patch(`/admin/upgrade-requests/${id}/reject`, { reason });
 
 // Bookings
 export const listBookings = (params) => api.get('/admin/bookings', { params });
+
+export const inviteHotel = (data) => api.post('/admin/invites', data);
+export const listInvites = (params) => api.get('/admin/invites', { params });
+export const resendInvite = (userId) => api.post(`/admin/invites/${userId}/resend`);
+export const revokeInvite = (userId) => api.patch(`/admin/invites/${userId}/revoke`);
+export const getAgentLeaderboard = (params) => api.get('/admin/leaderboard/agents', { params });
+export const getSettings = () => api.get('/settings');
+export const updateSetting = (key, value) => api.patch(`/settings/${key}`, { value });

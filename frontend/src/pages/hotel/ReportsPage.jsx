@@ -11,6 +11,8 @@ import {
   Calendar, ArrowUpRight, ArrowDownRight
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PageHeader from '../../components/PageHeader';
+import Segmented from '../../components/Segmented';
 
 // ── Chart wrapper ──
 function Chart({ options, height = '320px', className = '' }) {
@@ -110,18 +112,18 @@ export default function ReportsPage() {
         return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
       }),
       axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { fontSize: 10, color: '#94a3b8', rotate: occupancy.length > 14 ? 45 : 0 },
+      axisLabel: { fontSize: 10, color: '#9e9488', rotate: occupancy.length > 14 ? 45 : 0 },
     },
     yAxis: {
       type: 'value', max: 100,
       axisLine: { show: false }, axisTick: { show: false },
-      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
-      axisLabel: { fontSize: 10, color: '#94a3b8', formatter: '{value}%' },
+      splitLine: { lineStyle: { color: '#f5f1e8', type: 'dashed' } },
+      axisLabel: { fontSize: 10, color: '#9e9488', formatter: '{value}%' },
     },
     series: [{
       data: occupancy.map(d => d.occupancy_percent),
       type: 'line', smooth: true, symbol: 'none',
-      lineStyle: { width: 2.5, color: '#1e3a5f' },
+      lineStyle: { width: 2.5, color: '#16365c' },
       areaStyle: {
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
           { offset: 0, color: 'rgba(30,58,95,0.25)' },
@@ -148,20 +150,20 @@ export default function ReportsPage() {
       type: 'category',
       data: revenue.monthly.map(m => formatMonth(m.month)),
       axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { fontSize: 10, color: '#94a3b8' },
+      axisLabel: { fontSize: 10, color: '#9e9488' },
     },
     yAxis: [
       {
         type: 'value', name: 'Revenue',
         axisLine: { show: false }, axisTick: { show: false },
-        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
-        axisLabel: { fontSize: 10, color: '#94a3b8', formatter: (v) => `₹${(v / 1000).toFixed(0)}k` },
+        splitLine: { lineStyle: { color: '#f5f1e8', type: 'dashed' } },
+        axisLabel: { fontSize: 10, color: '#9e9488', formatter: (v) => `₹${(v / 1000).toFixed(0)}k` },
       },
       {
         type: 'value', name: 'Bookings',
         axisLine: { show: false }, axisTick: { show: false },
         splitLine: { show: false },
-        axisLabel: { fontSize: 10, color: '#94a3b8' },
+        axisLabel: { fontSize: 10, color: '#9e9488' },
       },
     ],
     series: [
@@ -172,7 +174,7 @@ export default function ReportsPage() {
         itemStyle: {
           borderRadius: [4, 4, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#1e3a5f' }, { offset: 1, color: '#2d5a8e' },
+            { offset: 0, color: '#16365c' }, { offset: 1, color: '#2d5a8e' },
           ]),
         },
       },
@@ -196,7 +198,7 @@ export default function ReportsPage() {
       },
     },
     grid: { left: 12, right: 24, top: 8, bottom: 8, containLabel: true },
-    xAxis: { type: 'value', axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }, axisLabel: { fontSize: 10, color: '#94a3b8' } },
+    xAxis: { type: 'value', axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: '#f5f1e8', type: 'dashed' } }, axisLabel: { fontSize: 10, color: '#9e9488' } },
     yAxis: {
       type: 'category',
       data: topAgentsVolume.map(a => a.agent_name.length > 18 ? a.agent_name.slice(0, 18) + '…' : a.agent_name).reverse(),
@@ -209,7 +211,7 @@ export default function ReportsPage() {
       itemStyle: {
         borderRadius: [0, 4, 4, 0],
         color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-          { offset: 0, color: '#1e3a5f' }, { offset: 1, color: '#2d5a8e' },
+          { offset: 0, color: '#16365c' }, { offset: 1, color: '#2d5a8e' },
         ]),
       },
     }],
@@ -227,8 +229,8 @@ export default function ReportsPage() {
     grid: { left: 12, right: 24, top: 8, bottom: 8, containLabel: true },
     xAxis: {
       type: 'value', axisLine: { show: false }, axisTick: { show: false },
-      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
-      axisLabel: { fontSize: 10, color: '#94a3b8', formatter: (v) => `₹${(v / 1000).toFixed(0)}k` },
+      splitLine: { lineStyle: { color: '#f5f1e8', type: 'dashed' } },
+      axisLabel: { fontSize: 10, color: '#9e9488', formatter: (v) => `₹${(v / 1000).toFixed(0)}k` },
     },
     yAxis: {
       type: 'category',
@@ -262,7 +264,7 @@ export default function ReportsPage() {
         value: rt.revenue,
         name: rt.name,
         itemStyle: {
-          color: ['#1e3a5f', '#e8913a', '#059669', '#7c3aed', '#dc2626', '#0891b2'][i % 6],
+          color: ['#16365c', '#e8913a', '#059669', '#1d3e66', '#dc2626', '#0891b2'][i % 6],
         },
       })),
     }],
@@ -281,25 +283,19 @@ export default function ReportsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Reports & Analytics</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Track performance, revenue, and agent activity</p>
-        </div>
-        <div className="flex items-center bg-[var(--surface-alt)] rounded-lg p-1 text-sm">
-          {['7d', '30d', '90d', '6m'].map(p => (
-            <button
-              key={p}
-              onClick={() => setPeriod(p)}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all ${
-                period === p ? 'bg-white text-[var(--text)] shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-              }`}
-            >
-              {p === '6m' ? '6 months' : p}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Performance"
+        title="Reports & Analytics"
+        description="Track performance, revenue, and agent activity"
+        actions={
+          <Segmented
+            ariaLabel="Reporting period"
+            value={period}
+            onChange={setPeriod}
+            options={['7d', '30d', '90d', '6m'].map((p) => ({ value: p, label: p === '6m' ? '6 months' : p }))}
+          />
+        }
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -309,7 +305,7 @@ export default function ReportsPage() {
           { label: 'Avg Occupancy', value: `${avgOcc}%`, icon: BedDouble, color: 'from-[var(--primary)] to-[var(--primary-light)]' },
           { label: 'Room Nights', value: totalRoomNights.toLocaleString('en-IN'), icon: Calendar, color: 'from-violet-500 to-purple-600' },
         ].map(kpi => (
-          <div key={kpi.label} className="bg-white rounded-xl border border-[var(--border)] p-5">
+          <div key={kpi.label} className="stat-card p-5">
             <div className={`h-9 w-9 rounded-lg bg-gradient-to-br ${kpi.color} flex items-center justify-center mb-3`}>
               <kpi.icon size={18} className="text-white" />
             </div>
@@ -320,7 +316,7 @@ export default function ReportsPage() {
       </div>
 
       {/* Occupancy Trend */}
-      <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+      <div className="card card-static overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border)]">
           <h3 className="text-sm font-semibold text-[var(--text)]">Occupancy Trend</h3>
           <p className="text-xs text-[var(--text-secondary)]">Daily room occupancy percentage</p>
@@ -333,7 +329,7 @@ export default function ReportsPage() {
       </div>
 
       {/* Revenue */}
-      <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+      <div className="card card-static overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border)]">
           <h3 className="text-sm font-semibold text-[var(--text)]">Revenue & Bookings</h3>
           <p className="text-xs text-[var(--text-secondary)]">Monthly revenue with booking count overlay</p>
@@ -347,7 +343,7 @@ export default function ReportsPage() {
 
       {/* Top Agents — Side by Side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+        <div className="card card-static overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--border)]">
             <h3 className="text-sm font-semibold text-[var(--text)] flex items-center gap-2">
               <Users size={16} className="text-[var(--primary)]" /> Top Agents by Volume
@@ -360,7 +356,7 @@ export default function ReportsPage() {
           )}
         </div>
 
-        <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+        <div className="card card-static overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--border)]">
             <h3 className="text-sm font-semibold text-[var(--text)] flex items-center gap-2">
               <TrendingUp size={16} className="text-emerald-600" /> Top Agents by Revenue
@@ -376,7 +372,7 @@ export default function ReportsPage() {
 
       {/* Agent Detail Table */}
       {topAgentsRevenue.length > 0 && (
-        <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+        <div className="card card-static overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--border)]">
             <h3 className="text-sm font-semibold text-[var(--text)]">Agent Performance Detail</h3>
           </div>
@@ -428,7 +424,7 @@ export default function ReportsPage() {
       {/* Room Type Performance + Cancellations */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Room Type Revenue Pie */}
-        <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+        <div className="card card-static overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--border)]">
             <h3 className="text-sm font-semibold text-[var(--text)] flex items-center gap-2">
               <BedDouble size={16} className="text-violet-600" /> Revenue by Room Type
@@ -454,7 +450,7 @@ export default function ReportsPage() {
         </div>
 
         {/* Cancellations */}
-        <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+        <div className="card card-static overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--border)]">
             <h3 className="text-sm font-semibold text-[var(--text)] flex items-center gap-2">
               <XCircle size={16} className="text-red-500" /> Cancellation Tracking

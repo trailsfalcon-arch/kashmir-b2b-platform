@@ -1,30 +1,43 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import platform from './config/platform';
-import DashboardLayout from './layouts/DashboardLayout';
-import LoginPage from './pages/auth/LoginPage';
-import RegisterPage from './pages/auth/RegisterPage';
-import HotelDashboard from './pages/hotel/HotelDashboard';
-import RoomTypesPage from './pages/hotel/RoomTypesPage';
-import RateCardsPage from './pages/hotel/RateCardsPage';
-import InventoryPage from './pages/hotel/InventoryPage';
-import BookingsPage from './pages/hotel/BookingsPage';
-import RatePlansPage from './pages/hotel/RatePlansPage';
-import ReportsPage from './pages/hotel/ReportsPage';
-import HotelProfilePage from './pages/hotel/HotelProfilePage';
+import LoadingSpinner from './components/LoadingSpinner';
 
-import AgentDashboardLayout from './layouts/AgentDashboardLayout';
-import AgentDashboard from './pages/agent/AgentDashboard';
-import SearchPage from './pages/agent/SearchPage';
-import BookingCreatePage from './pages/agent/BookingCreatePage';
-import AgentBookingsPage from './pages/agent/AgentBookingsPage';
-import AgentProfilePage from './pages/agent/AgentProfilePage';
-
-import AdminDashboardLayout from './layouts/AdminDashboardLayout';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import AdminAgents from './pages/admin/AdminAgents';
-import AdminHotels from './pages/admin/AdminHotels';
+const DashboardLayout = lazy(() => import('./layouts/DashboardLayout'));
+const AgentDashboardLayout = lazy(() => import('./layouts/AgentDashboardLayout'));
+const AdminDashboardLayout = lazy(() => import('./layouts/AdminDashboardLayout'));
+const TransportDashboardLayout = lazy(() => import('./layouts/TransportDashboardLayout'));
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
+const InviteAcceptPage = lazy(() => import('./pages/auth/InviteAcceptPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
+const HotelDashboard = lazy(() => import('./pages/hotel/HotelDashboard'));
+const RoomTypesPage = lazy(() => import('./pages/hotel/RoomTypesPage'));
+const RateCardsPage = lazy(() => import('./pages/hotel/RateCardsPage'));
+const InventoryPage = lazy(() => import('./pages/hotel/InventoryPage'));
+const BookingsPage = lazy(() => import('./pages/hotel/BookingsPage'));
+const RatePlansPage = lazy(() => import('./pages/hotel/RatePlansPage'));
+const ReportsPage = lazy(() => import('./pages/hotel/ReportsPage'));
+const HotelProfilePage = lazy(() => import('./pages/hotel/HotelProfilePage'));
+const AgentDashboard = lazy(() => import('./pages/agent/AgentDashboard'));
+const SearchPage = lazy(() => import('./pages/agent/SearchPage'));
+const BookingCreatePage = lazy(() => import('./pages/agent/BookingCreatePage'));
+const AgentBookingsPage = lazy(() => import('./pages/agent/AgentBookingsPage'));
+const AgentProfilePage = lazy(() => import('./pages/agent/AgentProfilePage'));
+const TransportSearchPage = lazy(() => import('./pages/agent/TransportSearchPage'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminAgents = lazy(() => import('./pages/admin/AdminAgents'));
+const AdminHotels = lazy(() => import('./pages/admin/AdminHotels'));
+const AdminInvites = lazy(() => import('./pages/admin/AdminInvites'));
+const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
+const AdminBookings = lazy(() => import('./pages/admin/AdminBookings'));
+const TransportDashboard = lazy(() => import('./pages/transport/TransportDashboard'));
+const VehiclesPage = lazy(() => import('./pages/transport/VehiclesPage'));
+const RoutesPage = lazy(() => import('./pages/transport/RoutesPage'));
+const JobsPage = lazy(() => import('./pages/transport/JobsPage'));
 
 
 import {
@@ -33,7 +46,7 @@ import {
 
 // ── Pending Approval Screen ──
 function PendingApprovalScreen() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
 
   const isRejected = user?.verification_status === 'rejected';
 
@@ -133,7 +146,7 @@ function PendingApprovalScreen() {
         {/* Actions */}
         <div className="space-y-3">
           <button
-            onClick={() => { window.location.reload(); }}
+            onClick={() => refreshUser().catch(() => window.location.reload())}
             className="w-full py-2.5 bg-[var(--primary)] text-white rounded-lg font-medium text-sm hover:bg-[var(--primary-light)] transition-colors flex items-center justify-center gap-2"
           >
             <CheckCircle2 size={16} /> Check Again
@@ -152,11 +165,10 @@ function PendingApprovalScreen() {
 
 function ProtectedRoute({ children, role }) {
   const { user, loading } = useAuth();
-  if (loading) return null;
+  if (loading) return <div className="py-20"><LoadingSpinner size="lg" /></div>;
   if (!user) return <Navigate to="/login" />;
-  if (role && user.role !== role) return <Navigate to="/login" />;
+  if (role && user.role !== role) return <Navigate to={platform[user.role]?.dashboardHome || '/login'} />;
 
-  // Admin bypasses approval check
   if (user.role !== 'admin' && user.verification_status !== 'approved') {
     return <PendingApprovalScreen />;
   }
@@ -165,29 +177,33 @@ function ProtectedRoute({ children, role }) {
 }
 
 function LoginRedirect() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  if (loading) return <div className="py-20"><LoadingSpinner size="lg" /></div>;
   if (!user) return <LoginPage />;
   return <Navigate to={platform[user.role]?.dashboardHome || '/login'} />;
 }
 
 function AppRoutes() {
   return (
+    <Suspense fallback={<div className="py-20"><LoadingSpinner size="lg" /></div>}>
     <Routes>
-      {/* ── Login routes ── */}
       <Route path="/login" element={<LoginRedirect />} />
       <Route path="/hotel/login" element={<LoginRedirect />} />
       <Route path="/agent/login" element={<LoginRedirect />} />
+      <Route path="/transport/login" element={<LoginRedirect />} />
 
-      {/* ── Register routes ── */}
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/hotel/register" element={<RegisterPage />} />
       <Route path="/agent/register" element={<RegisterPage />} />
+      <Route path="/invite/:token" element={<InviteAcceptPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
 
-      {/* ── Hotel Routes ── */}
       <Route path="/hotel/*" element={
         <ProtectedRoute role="hotel">
           <DashboardLayout>
             <Routes>
+              <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<HotelDashboard />} />
               <Route path="room-types" element={<RoomTypesPage />} />
               <Route path="rate-cards" element={<RateCardsPage />} />
@@ -201,13 +217,14 @@ function AppRoutes() {
         </ProtectedRoute>
       } />
 
-      {/* ── Agent Routes ── */}
       <Route path="/agent/*" element={
         <ProtectedRoute role="agent">
           <AgentDashboardLayout>
             <Routes>
+              <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<AgentDashboard />} />
               <Route path="search" element={<SearchPage />} />
+              <Route path="transport" element={<TransportSearchPage />} />
               <Route path="book" element={<BookingCreatePage />} />
               <Route path="bookings" element={<AgentBookingsPage />} />
               <Route path="profile" element={<AgentProfilePage />} />
@@ -216,23 +233,40 @@ function AppRoutes() {
         </ProtectedRoute>
       } />
 
-      {/* ── Admin Routes ── */}
       <Route path="/admin/*" element={
         <ProtectedRoute role="admin">
           <AdminDashboardLayout>
             <Routes>
+              <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<AdminDashboard />} />
               <Route path="agents" element={<AdminAgents />} />
               <Route path="hotels" element={<AdminHotels />} />
+              <Route path="invites" element={<AdminInvites />} />
+              <Route path="bookings" element={<AdminBookings />} />
+              <Route path="settings" element={<AdminSettings />} />
             </Routes>
           </AdminDashboardLayout>
         </ProtectedRoute>
       } />
 
-      {/* ── Fallback ── */}
+      <Route path="/transport/*" element={
+        <ProtectedRoute role="transporter">
+          <TransportDashboardLayout>
+            <Routes>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<TransportDashboard />} />
+              <Route path="vehicles" element={<VehiclesPage />} />
+              <Route path="routes" element={<RoutesPage />} />
+              <Route path="jobs" element={<JobsPage />} />
+            </Routes>
+          </TransportDashboardLayout>
+        </ProtectedRoute>
+      } />
+
       <Route path="/" element={<Navigate to="/login" />} />
       <Route path="*" element={<Navigate to="/login" />} />
     </Routes>
+    </Suspense>
   );
 }
 
@@ -242,9 +276,36 @@ export default function App() {
       <BrowserRouter>
         <Toaster
           position="top-right"
+          gutter={10}
+          containerStyle={{ top: 18, right: 18 }}
           toastOptions={{
-            duration: 3000,
-            style: { fontSize: '14px' },
+            duration: 3500,
+            style: {
+              fontFamily: 'var(--font-sans)',
+              fontSize: '13.5px',
+              fontWeight: 500,
+              color: 'var(--text)',
+              padding: '12px 14px',
+              borderRadius: '14px',
+              background: 'rgba(255,255,255,0.86)',
+              backdropFilter: 'blur(20px) saturate(170%)',
+              WebkitBackdropFilter: 'blur(20px) saturate(170%)',
+              border: '1px solid rgba(255,255,255,0.8)',
+              boxShadow: 'var(--shadow-xl), 0 0 0 1px rgba(10,29,55,0.05)',
+              maxWidth: 420,
+            },
+            success: {
+              iconTheme: { primary: '#2d6a4f', secondary: '#fff' },
+              style: { borderLeft: '3px solid #2d6a4f' },
+            },
+            error: {
+              iconTheme: { primary: '#b3263a', secondary: '#fff' },
+              style: { borderLeft: '3px solid #b3263a' },
+              duration: 5000,
+            },
+            loading: {
+              iconTheme: { primary: '#c8963e', secondary: 'rgba(200,150,62,0.2)' },
+            },
           }}
         />
         <AppRoutes />
