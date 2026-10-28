@@ -73,4 +73,15 @@ export class RoomTypesService {
     Object.assign(roomType, updateDto);
     return this.roomTypeRepository.save(roomType);
   }
+
+  async remove(roomTypeId: string, userId: string): Promise<{ message: string }> {
+    const roomType = await this.findById(roomTypeId);
+    const hotel = await this.hotelsService.findByUserId(userId);
+    if (roomType.hotel_id !== hotel.id) {
+      throw new ForbiddenException('You can only update your own room types');
+    }
+    roomType.is_active = false;
+    await this.roomTypeRepository.save(roomType);
+    return { message: 'Room type deactivated' };
+  }
 }

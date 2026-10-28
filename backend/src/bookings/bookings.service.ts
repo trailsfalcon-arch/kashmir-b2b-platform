@@ -13,12 +13,15 @@ import { Booking } from './entities/booking.entity';
 import { Inventory } from '../inventory/entities/inventory.entity';
 import { RoomType } from '../room-types/entities/room-type.entity';
 import { Hotel } from '../hotels/entities/hotel.entity';
-import { BookingStatus, PaymentStatus, OccupancyType } from '../common/enums';
+import { User, AgentType } from '../users/entities/user.entity';
+import { BookingStatus, PaymentStatus, OccupancyType, UserRole } from '../common/enums';
+import { RateType } from '../room-type-rates/entities/room-type-rate.entity';
 import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
 import { AgentRatePlansService } from '../agent-rate-plans/agent-rate-plans.service';
 import { RoomTypeRatesService } from '../room-type-rates/room-type-rates.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateBookingDto, HotelConfirmBookingDto, CancelBookingDto } from './dto';
+import { eachNight, todayString, addDays, nightsBetween } from '../utils/date.utils';
 
 @Injectable()
 export class BookingsService {
@@ -33,6 +36,8 @@ export class BookingsService {
     private readonly roomTypeRepo: Repository<RoomType>,
     @InjectRepository(Hotel)
     private readonly hotelRepo: Repository<Hotel>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
     private readonly dataSource: DataSource,
     private readonly settingsService: PlatformSettingsService,
     private readonly ratePlanService: AgentRatePlansService,
@@ -91,13 +96,21 @@ export class BookingsService {
       );
     }
 
-    const checkIn = new Date(dto.check_in);
-    const checkOut = new Date(dto.check_out);
-    const nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24));
+    const nights = nightsBetween(dto.check_in, dto.check_out);
     if (nights <= 0) throw new BadRequestException('Check-out must be after check-in');
 
-    const today = new Date(new Date().toDateString());
-    if (checkIn < today) throw new BadRequestException('Cannot book past dates');
+    const today = todayString();
+    if (dto.check_in < today) throw new BadRequestException('Cannot book past dates');
+    const latestCheckIn = addDays(today, bookingConfig.max_advance_booking_days);
+    if (dto.check_in > latestCheckIn) {
+      throw new BadRequestException(
+        `Bookings cannot be made more than ${bookingConfig.max_advance_booking_days} days in advance`,
+      );
+    }
+
+    const agent = await this.userRepo.findOne({ where: { id: agentId } });
+    if (!agent) throw new NotFoundException('Agent not found');
+    const agentRateType = agent.agent_type === AgentType.LOCAL ? RateType.LOCAL : RateType.OUTBOUND;
 
     const roomType = await this.roomTypeRepo.findOne({
       where: { id: dto.room_type_id },
@@ -106,38 +119,26 @@ export class BookingsService {
     if (!roomType) throw new NotFoundException('Room type not found');
     const hotel = roomType.hotel;
 
-    const rateCardResult = await this.rateCardService.getRate(
+    // Check rate card validity on check-in date
+    const checkInRateCard = await this.rateCardService.getRate(
       dto.room_type_id,
       dto.meal_plan,
       dto.occupancy_type,
+      agentRateType,
+      dto.check_in,
     );
-
-    const baseRatePerRoomNight = rateCardResult.base_rate;
 
     const extraBeds = dto.extra_beds || 0;
     const childrenWithBed = dto.children_with_bed || 0;
     const childrenNoBed = dto.children_no_bed || 0;
     const infants = dto.infants || 0;
 
-    const extraChargesPerRoomNight =
-      (extraBeds * rateCardResult.extra_bed_charge) +
-      (childrenWithBed * rateCardResult.child_with_bed_rate) +
-      (childrenNoBed * rateCardResult.child_no_bed_rate) +
-      (infants * rateCardResult.infant_rate);
-
-    const totalPerRoomNight = baseRatePerRoomNight + extraChargesPerRoomNight;
-
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
     try {
-      const dates: string[] = [];
-      const current = new Date(checkIn);
-      while (current < checkOut) {
-        dates.push(current.toISOString().split('T')[0]);
-        current.setDate(current.getDate() + 1);
-      }
+      const dates = eachNight(dto.check_in, dto.check_out);
 
       const inventoryRows: Inventory[] = [];
 
@@ -151,6 +152,11 @@ export class BookingsService {
           .getOne();
 
         if (!inv) throw new BadRequestException(`No inventory for ${dateStr}`);
+        if (nights < inv.min_nights) {
+          throw new BadRequestException(
+            `A minimum stay of ${inv.min_nights} nights is required for ${dateStr}`,
+          );
+        }
         if (inv.available_rooms < dto.rooms) {
           throw new ConflictException(
             `Only ${inv.available_rooms} rooms on ${dateStr}, need ${dto.rooms}`,
@@ -173,11 +179,21 @@ export class BookingsService {
       const priceBreakdown: any[] = [];
 
       for (const inv of inventoryRows) {
+        // Resolve rate card for this specific night to honor seasonal rate cards
+        const nightRateCard = await this.rateCardService.getRate(
+          dto.room_type_id,
+          dto.meal_plan,
+          dto.occupancy_type,
+          agentRateType,
+          inv.date,
+        );
+
+        const baseRateForNight = nightRateCard.base_rate;
         const dateOverrideMultiplier = inv.price_override
           ? Number(inv.price_override) / Number(roomType.base_price)
           : 1;
 
-        const standardRoomRate = Math.round(baseRatePerRoomNight * dateOverrideMultiplier * 100) / 100;
+        const standardRoomRate = Math.round(baseRateForNight * dateOverrideMultiplier * 100) / 100;
 
         const agentRateResult = await this.ratePlanService.getAgentRate(
           agentId,
@@ -194,11 +210,11 @@ export class BookingsService {
 
         const agentRoomRate = agentRateResult.rate;
 
-        const nightExtraBed = extraBeds * rateCardResult.extra_bed_charge;
+        const nightExtraBed = extraBeds * nightRateCard.extra_bed_charge;
         const nightChildCharges =
-          (childrenWithBed * rateCardResult.child_with_bed_rate) +
-          (childrenNoBed * rateCardResult.child_no_bed_rate) +
-          (infants * rateCardResult.infant_rate);
+          (childrenWithBed * nightRateCard.child_with_bed_rate) +
+          (childrenNoBed * nightRateCard.child_no_bed_rate) +
+          (infants * nightRateCard.infant_rate);
         const nightExtraCharges = nightExtraBed + nightChildCharges;
 
         const nightStandardSubtotal = (standardRoomRate + nightExtraCharges) * dto.rooms;
@@ -221,9 +237,6 @@ export class BookingsService {
         });
       }
 
-      // Must not be `|| 5`: get() returns the number 0 for the seeded default,
-      // and `0 || 5` is 5 — which quietly docked every hotel 5% of every
-      // booking while the setting said the fee was off.
       const configuredFeePercent = Number(await this.settingsService.get('platform_fee_percent'));
       const platformFeePercent = Number.isFinite(configuredFeePercent) ? configuredFeePercent : 0;
       const platformFee = Math.round(agentRateTotal * platformFeePercent / 100 * 100) / 100;
@@ -243,8 +256,6 @@ export class BookingsService {
         check_out: dto.check_out,
         nights,
         rooms: dto.rooms,
-        // These are per-room counts, matching how the charges above are
-        // computed (per-room rate × dto.rooms).
         adults_per_room: this.getAdultsForOccupancy(dto.occupancy_type),
         children_with_bed: childrenWithBed,
         children_no_bed: childrenNoBed,
@@ -253,12 +264,10 @@ export class BookingsService {
         meal_plan: dto.meal_plan,
         occupancy_type: dto.occupancy_type,
         guest_name: dto.guest_name,
-        // undefined rather than null: TypeORM's DeepPartial rejects null, and
-        // an omitted column lands as NULL anyway.
         guest_email: dto.guest_email ?? undefined,
         guest_phone: dto.guest_phone,
         special_requests: dto.special_requests ?? undefined,
-        rate_per_room_night: baseRatePerRoomNight,
+        rate_per_room_night: checkInRateCard.base_rate,
         standard_total: Math.round(standardTotal * 100) / 100,
         agent_rate_total: Math.round(agentRateTotal * 100) / 100,
         final_total: Math.round(agentRateTotal * 100) / 100,
@@ -266,7 +275,7 @@ export class BookingsService {
         child_charges_total: Math.round(childChargesTotal * 100) / 100,
         has_special_rate: hasSpecialRate,
         rate_plan_id: ratePlanId ?? undefined,
-        rate_card_id: rateCardResult.rate_card_id ?? undefined,
+        rate_card_id: checkInRateCard.rate_card_id ?? undefined,
         platform_fee: platformFee,
         hotel_payout: hotelPayout,
         price_breakdown: priceBreakdown,
@@ -277,18 +286,6 @@ export class BookingsService {
 
       const savedBooking = await queryRunner.manager.save(booking);
       await queryRunner.commitTransaction();
-
-      // ── Notify hotel about new booking ──
-      try {
-        await this.notifService.notifyNewBooking(
-          hotel.user_id,
-          bookingRef,
-          dto.guest_name,
-          dto.check_in,
-        );
-      } catch (e) {
-        // Don't fail the booking if notification fails
-      }
 
       return savedBooking;
 
@@ -302,36 +299,48 @@ export class BookingsService {
 
   // ── Agent confirms (held → pending) ──
   async confirmByAgent(bookingId: string, agentId: string): Promise<Booking> {
-    const booking = await this.bookingRepo.findOne({
-      where: { id: bookingId, agent_id: agentId },
-    });
-    if (!booking) throw new NotFoundException('Booking not found');
-    if (booking.status !== BookingStatus.HELD) {
-      throw new BadRequestException(`Cannot confirm with status: ${booking.status}`);
-    }
-    if (booking.hold_expires_at && new Date() > booking.hold_expires_at) {
-      throw new BadRequestException('Hold expired. Create a new booking.');
-    }
-
     const autoConfirm = await this.settingsService.get('auto_confirm_booking');
-    booking.status = autoConfirm ? BookingStatus.CONFIRMED : BookingStatus.PENDING;
-    booking.hold_expires_at = null as any;
-    if (autoConfirm) booking.confirmed_at = new Date();
+    const nextStatus = autoConfirm ? BookingStatus.CONFIRMED : BookingStatus.PENDING;
+    const now = new Date();
 
-    const saved = await this.bookingRepo.save(booking);
+    const patch: Partial<Booking> = {
+      status: nextStatus,
+      hold_expires_at: null as any,
+    };
+    if (autoConfirm) patch.confirmed_at = now;
 
-    // ── Notify hotel that agent confirmed ──
+    const res = await this.bookingRepo
+      .createQueryBuilder()
+      .update(Booking)
+      .set(patch)
+      .where('id = :id', { id: bookingId })
+      .andWhere('agent_id = :agentId', { agentId })
+      .andWhere('status = :held', { held: BookingStatus.HELD })
+      .andWhere('(hold_expires_at IS NULL OR hold_expires_at > :now)', { now })
+      .execute();
+
+    if (!res.affected) {
+      throw new BadRequestException('Hold expired or booking cannot be confirmed. Create a new booking.');
+    }
+
+    const saved = await this.bookingRepo.findOne({ where: { id: bookingId } });
+    if (!saved) throw new NotFoundException('Booking not found');
+
     try {
-      const hotel = await this.hotelRepo.findOne({ where: { id: booking.hotel_id } });
+      const hotel = await this.hotelRepo.findOne({ where: { id: saved.hotel_id } });
+      const agentUser = await this.userRepo.findOne({ where: { id: saved.agent_id } });
+      const agentDisplayName = agentUser?.company_name || agentUser?.name || 'Travel Agent';
       if (hotel) {
         await this.notifService.notifyNewBooking(
           hotel.user_id,
-          booking.booking_ref,
-          booking.guest_name,
-          booking.check_in,
+          saved.booking_ref,
+          agentDisplayName,
+          saved.check_in,
         );
       }
-    } catch (e) {}
+    } catch (e) {
+      this.logger.error(`Failed to notify hotel of new booking: ${(e as Error).message}`);
+    }
 
     return saved;
   }
@@ -354,16 +363,21 @@ export class BookingsService {
 
     if (dto.adjusted_rate_per_night !== undefined && dto.adjusted_rate_per_night > 0) {
       const newRoomTotal = dto.adjusted_rate_per_night * booking.rooms * booking.nights;
-      const newTotal = newRoomTotal + Number(booking.extra_bed_total) + Number(booking.child_charges_total);
+      const newTotal = newRoomTotal + Number(booking.extra_bed_total || 0) + Number(booking.child_charges_total || 0);
 
       if (newTotal > booking.agent_rate_total) {
         throw new BadRequestException('Adjusted rate cannot exceed agent rate');
       }
 
+      const configuredFeePercent = Number(await this.settingsService.get('platform_fee_percent'));
+      const platformFeePercent = Number.isFinite(configuredFeePercent) ? configuredFeePercent : 0;
+      const recalculatedPlatformFee = Math.round(newTotal * platformFeePercent / 100 * 100) / 100;
+
       booking.final_total = newTotal;
+      booking.platform_fee = recalculatedPlatformFee;
       booking.has_spot_discount = true;
       booking.spot_discount_reason = dto.discount_reason || 'Hotel spot discount';
-      booking.hotel_payout = newTotal - Number(booking.platform_fee);
+      booking.hotel_payout = Math.round((newTotal - recalculatedPlatformFee) * 100) / 100;
 
       if (booking.price_breakdown && Array.isArray(booking.price_breakdown)) {
         booking.price_breakdown = booking.price_breakdown.map((night: any) => ({
@@ -387,7 +401,9 @@ export class BookingsService {
         booking.booking_ref,
         booking.hotel.hotel_name,
       );
-    } catch (e) {}
+    } catch (e) {
+      this.logger.error(`Failed to notify agent of booking confirmation: ${(e as Error).message}`);
+    }
 
     return saved;
   }
@@ -400,10 +416,28 @@ export class BookingsService {
       where: { id: bookingId }, relations: ['hotel'],
     });
     if (!booking) throw new NotFoundException('Booking not found');
-    if (userRole === 'agent' && booking.agent_id !== userId) throw new ForbiddenException('Not your booking');
-    if (userRole === 'hotel' && booking.hotel.user_id !== userId) throw new ForbiddenException('Not your hotel');
+    if (userRole === UserRole.ADMIN) {
+      // admins may cancel any booking
+    } else if (userRole === UserRole.AGENT) {
+      if (booking.agent_id !== userId) throw new ForbiddenException('Not your booking');
+    } else if (userRole === UserRole.HOTEL) {
+      if (booking.hotel.user_id !== userId) throw new ForbiddenException('Not your hotel');
+    } else {
+      throw new ForbiddenException('You cannot cancel this booking');
+    }
     if ([BookingStatus.CANCELLED, BookingStatus.COMPLETED, BookingStatus.EXPIRED].includes(booking.status)) {
       throw new BadRequestException(`Cannot cancel with status: ${booking.status}`);
+    }
+
+    if (userRole === 'agent') {
+      const bookingConfig = await this.settingsService.getBookingConfig();
+      const hoursUntilCheckIn =
+        (new Date(booking.check_in).getTime() - Date.now()) / (1000 * 60 * 60);
+      if (hoursUntilCheckIn < bookingConfig.free_cancel_hours_before) {
+        throw new BadRequestException(
+          `Online cancellation closes ${bookingConfig.free_cancel_hours_before} hours before check-in. Contact the hotel or platform admin.`,
+        );
+      }
     }
 
     await this.releaseInventory(booking.room_type_id, booking.check_in, booking.check_out, booking.rooms);
@@ -435,7 +469,9 @@ export class BookingsService {
           );
         }
       }
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send cancellation notification for booking ${booking.booking_ref}: ${(e as Error).message}`);
+    }
 
     return saved;
   }
@@ -516,19 +552,26 @@ export class BookingsService {
   }
 
   private async releaseInventory(roomTypeId: string, checkIn: string, checkOut: string, rooms: number): Promise<void> {
-    const dates: string[] = [];
-    const current = new Date(checkIn);
-    const end = new Date(checkOut);
-    while (current < end) {
-      dates.push(current.toISOString().split('T')[0]);
-      current.setDate(current.getDate() + 1);
-    }
+    const safeRooms = Number(rooms);
+    if (!Number.isInteger(safeRooms) || safeRooms <= 0) return;
+    const dates = eachNight(checkIn, checkOut);
     for (const d of dates) {
       await this.inventoryRepo.createQueryBuilder().update(Inventory)
-        .set({ available_rooms: () => `available_rooms + ${rooms}` })
+        .set({ available_rooms: () => `available_rooms + ${safeRooms}` })
         .where('room_type_id = :rtId', { rtId: roomTypeId })
         .andWhere('date = :date', { date: d }).execute();
     }
+  }
+
+  async markNoShow(bookingId: string, hotelUserId: string): Promise<Booking> {
+    const booking = await this.bookingRepo.findOne({ where: { id: bookingId }, relations: ['hotel'] });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.hotel.user_id !== hotelUserId) throw new ForbiddenException('Not your hotel');
+    if (booking.status !== BookingStatus.CONFIRMED) {
+      throw new BadRequestException('Only a confirmed booking can be marked no-show');
+    }
+    booking.status = BookingStatus.NO_SHOW;
+    return this.bookingRepo.save(booking);
   }
 
   // ── Query methods ──

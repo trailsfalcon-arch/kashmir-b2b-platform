@@ -35,7 +35,7 @@ export class RegisterDto {
   password: string;
 
   @IsEnum(UserRole, {
-    message: 'Role must be either agent or hotel',
+    message: 'Role must be agent or hotel',
   })
   @IsNotEmpty()
   role: UserRole;

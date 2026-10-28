@@ -5,12 +5,16 @@ import {
   Patch,
   Param,
   Body,
+  Res,
   UseGuards,
   UseInterceptors,
   UploadedFile,
   ParseUUIDPipe,
   BadRequestException,
+  ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
@@ -21,12 +25,20 @@ import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { Roles, CurrentUser } from '../common/decorators';
 import { UserRole } from '../common/enums';
 
+import { join } from 'path';
+import { existsSync, mkdirSync } from 'fs';
+
 // File upload config
+const verificationUploadDir = join(process.cwd(), 'uploads', 'verifications');
+if (!existsSync(verificationUploadDir)) {
+  mkdirSync(verificationUploadDir, { recursive: true });
+}
+
 const uploadConfig = {
   storage: diskStorage({
-    destination: './uploads/verifications',
+    destination: verificationUploadDir,
     filename: (req, file, callback) => {
-      const uniqueName = `${uuid()}${extname(file.originalname)}`;
+      const uniqueName = `${uuid()}${extname(file.originalname).toLowerCase()}`;
       callback(null, uniqueName);
     },
   }),
@@ -34,8 +46,9 @@ const uploadConfig = {
     fileSize: 10 * 1024 * 1024, // 10MB max
   },
   fileFilter: (req: any, file: any, callback: any) => {
-    const allowed = /\.(jpg|jpeg|png|pdf|webp)$/i;
-    if (!allowed.test(extname(file.originalname))) {
+    const allowedExt = /\.(jpg|jpeg|png|pdf|webp)$/i;
+    const allowedMime = /^(image\/(jpeg|jpg|png|webp)|application\/pdf)$/i;
+    if (!allowedExt.test(extname(file.originalname)) || !allowedMime.test(file.mimetype)) {
       return callback(
         new BadRequestException('Only JPG, PNG, PDF, and WebP files are allowed'),
         false,
@@ -132,5 +145,27 @@ export class VerificationController {
     @Body() reviewDto: ReviewVerificationDto,
   ) {
     return this.verificationService.reviewVerification(userId, reviewDto);
+  }
+
+  // ── Authenticated Document Viewing (Admin or Document Owner Only) ──
+  @Get('document/:id/file')
+  @UseGuards(JwtAuthGuard)
+  async getDocumentFile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: any,
+    @Res() res: Response,
+  ) {
+    const doc = await this.verificationService.getDocumentById(id);
+    if (!doc) throw new NotFoundException('Document not found');
+    if (user.role !== UserRole.ADMIN && doc.user_id !== user.id) {
+      throw new ForbiddenException('You do not have permission to view this document');
+    }
+    const fullPath = join(process.cwd(), doc.file_path);
+    if (!existsSync(fullPath)) {
+      throw new NotFoundException('File not found on server');
+    }
+    res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${doc.original_filename}"`);
+    return res.sendFile(fullPath);
   }
 }

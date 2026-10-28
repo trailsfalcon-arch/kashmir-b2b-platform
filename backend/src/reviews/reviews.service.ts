@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
@@ -10,10 +11,16 @@ import { Repository } from 'typeorm';
 import { HotelReview } from './entities/hotel-review.entity';
 import { Booking } from '../bookings/entities/booking.entity';
 import { Hotel } from '../hotels/entities/hotel.entity';
+import { User } from '../users/entities/user.entity';
+import { UserRole } from '../common/enums';
+import { NotificationType } from '../notifications/entities/notification.entity';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CreateReviewDto } from './dto';
 
 @Injectable()
 export class ReviewsService {
+  private readonly logger = new Logger(ReviewsService.name);
+
   constructor(
     @InjectRepository(HotelReview)
     private readonly reviewRepo: Repository<HotelReview>,
@@ -21,29 +28,20 @@ export class ReviewsService {
     private readonly bookingRepo: Repository<Booking>,
     @InjectRepository(Hotel)
     private readonly hotelRepo: Repository<Hotel>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
     private readonly notifService: NotificationsService,
   ) {}
 
   // ── Agent submits a review after booking completion ──
-  async createReview(agentId: string, data: {
-    booking_id: string;
-    rating_overall: number;
-    rating_cleanliness: number;
-    rating_service: number;
-    rating_amenity_accuracy: number;
-    rating_value: number;
-    rating_location: number;
-    confirmed_amenities?: string[];
-    missing_amenities?: string[];
-    comments?: string;
-  }): Promise<HotelReview> {
+  async createReview(agentId: string, data: CreateReviewDto): Promise<HotelReview> {
     // Verify booking exists, belongs to agent, and is completed
     const booking = await this.bookingRepo.findOne({
       where: { id: data.booking_id },
     });
     if (!booking) throw new NotFoundException('Booking not found');
     if (booking.agent_id !== agentId) throw new ForbiddenException('Not your booking');
-    if (booking.status !== 'completed' && booking.status !== 'confirmed') {
+    if (booking.status !== 'completed') {
       throw new BadRequestException('You can only review completed bookings');
     }
 
@@ -52,15 +50,6 @@ export class ReviewsService {
       where: { booking_id: data.booking_id },
     });
     if (existing) throw new ConflictException('You have already reviewed this booking');
-
-    // Validate ratings (1-5)
-    const ratings = [
-      data.rating_overall, data.rating_cleanliness, data.rating_service,
-      data.rating_amenity_accuracy, data.rating_value, data.rating_location,
-    ];
-    for (const r of ratings) {
-      if (!r || r < 1 || r > 5) throw new BadRequestException('All ratings must be between 1 and 5');
-    }
 
     // Auto-flag if amenity accuracy is very low
     const shouldFlag = data.rating_amenity_accuracy <= 2 ||
@@ -93,9 +82,19 @@ export class ReviewsService {
     // Notify admin if flagged
     if (shouldFlag) {
       try {
-        // Notify all admins would need admin user lookup; for now log it
-        console.log(`[REVIEW FLAG] Hotel ${booking.hotel_id} flagged — amenity accuracy: ${data.rating_amenity_accuracy}/5`);
-      } catch (e) {}
+        const admins = await this.userRepo.find({ where: { role: UserRole.ADMIN } });
+        for (const admin of admins) {
+          await this.notifService.create({
+            userId: admin.id,
+            type: NotificationType.BOOKING_CANCELLED,
+            title: 'Hotel Review Flagged',
+            message: `Review for hotel ${booking.hotel_id} was auto-flagged: amenity accuracy ${data.rating_amenity_accuracy}/5.`,
+            metadata: { hotel_id: booking.hotel_id, booking_id: data.booking_id },
+          });
+        }
+      } catch (e) {
+        this.logger.error(`Failed to notify admin of flagged review: ${(e as Error).message}`);
+      }
     }
 
     return saved;
@@ -208,15 +207,46 @@ export class ReviewsService {
   // ── Internal: Update hotel aggregate fields ──
   private async updateHotelAggregates(hotelId: string): Promise<void> {
     const reviews = await this.reviewRepo.find({ where: { hotel_id: hotelId } });
+    const hotel = await this.hotelRepo.findOne({ where: { id: hotelId } });
+    if (!hotel) return;
+
     if (reviews.length === 0) return;
 
     const avgOverall = reviews.reduce((s, r) => s + r.rating_overall, 0) / reviews.length;
+    const avgCleanliness = reviews.reduce((s, r) => s + r.rating_cleanliness, 0) / reviews.length;
+    const avgService = reviews.reduce((s, r) => s + r.rating_service, 0) / reviews.length;
     const avgAccuracy = reviews.reduce((s, r) => s + r.rating_amenity_accuracy, 0) / reviews.length;
+    const avgValue = reviews.reduce((s, r) => s + r.rating_value, 0) / reviews.length;
+    const avgLocation = reviews.reduce((s, r) => s + r.rating_location, 0) / reviews.length;
     const isVerified = reviews.length >= 5 && avgAccuracy >= 3.5;
 
-    // Update hotel entity with aggregate data
+    // Weighted platform score on a 0.0 - 5.0 scale
+    const verificationBonus = (hotel.hracc_verified ? 0.3 : 0) + (hotel.geo_verified ? 0.2 : 0);
+    const rawScore = (
+      (avgOverall * 0.40) +
+      (avgAccuracy * 0.25) +
+      (((avgCleanliness + avgService) / 2) * 0.15) +
+      (((avgValue + avgLocation) / 2) * 0.10) +
+      verificationBonus
+    );
+
+    const platformScore = Math.min(5.0, Math.round(rawScore * 10) / 10);
+
+    const breakdown = {
+      overall: Math.round(avgOverall * 10) / 10,
+      amenity_accuracy: Math.round(avgAccuracy * 10) / 10,
+      cleanliness: Math.round(avgCleanliness * 10) / 10,
+      service: Math.round(avgService * 10) / 10,
+      value: Math.round(avgValue * 10) / 10,
+      location: Math.round(avgLocation * 10) / 10,
+      verification_bonus: verificationBonus,
+    };
+
+    // Update hotel entity with aggregate data and computed platform score
     await this.hotelRepo.update(hotelId, {
       star_rating_verified: isVerified,
+      platform_score: platformScore,
+      platform_score_breakdown: breakdown,
     } as any);
   }
 }

@@ -6,6 +6,7 @@ import { RoomType } from '../room-types/entities/room-type.entity';
 import { Inventory } from '../inventory/entities/inventory.entity';
 import { HotelsService } from '../hotels/hotels.service';
 import { BookingStatus } from '../common/enums';
+import { todayString, addDays } from '../utils/date.utils';
 
 @Injectable()
 export class ReportsService {
@@ -24,13 +25,22 @@ export class ReportsService {
     return hotel.id;
   }
 
+  private getBookingHotelRevenue(b: Booking): number {
+    if (b.hotel_payout !== undefined && b.hotel_payout !== null && Number(b.hotel_payout) > 0) {
+      return Number(b.hotel_payout);
+    }
+    const finalTotal = Number(b.final_total || 0);
+    const platformFee = Number(b.platform_fee || 0);
+    return Math.max(0, finalTotal - platformFee);
+  }
+
   // ═══════════════════════════════════════
   // DASHBOARD SUMMARY
   // ═══════════════════════════════════════
   async getDashboardSummary(userId: string) {
     const hotelId = await this.getHotelId(userId);
-    const today = new Date().toISOString().split('T')[0];
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+    const today = todayString();
+    const tomorrow = addDays(today, 1);
 
     // Get all bookings for this hotel
     const allBookings = await this.bookingRepo.find({
@@ -61,8 +71,8 @@ export class ReportsService {
     const totalRooms = roomTypes.reduce((sum, rt) => sum + (rt.total_rooms || 0), 0);
 
     // Revenue
-    const completedRevenue = completed.reduce((sum, b) => sum + Number(b.final_total || 0), 0);
-    const confirmedRevenue = confirmed.reduce((sum, b) => sum + Number(b.final_total || 0), 0);
+    const completedRevenue = completed.reduce((sum, b) => sum + this.getBookingHotelRevenue(b), 0);
+    const confirmedRevenue = confirmed.reduce((sum, b) => sum + this.getBookingHotelRevenue(b), 0);
 
     // This week revenue (last 7 days completed)
     const weekAgo = new Date();
@@ -71,7 +81,7 @@ export class ReportsService {
     const thisWeekCompleted = completed.filter(
       b => b.checked_out_at && b.checked_out_at >= weekAgo,
     );
-    const thisWeekRevenue = thisWeekCompleted.reduce((sum, b) => sum + Number(b.final_total || 0), 0);
+    const thisWeekRevenue = thisWeekCompleted.reduce((sum, b) => sum + this.getBookingHotelRevenue(b), 0);
 
     // Last week
     const twoWeeksAgo = new Date();
@@ -79,7 +89,7 @@ export class ReportsService {
     const lastWeekCompleted = completed.filter(
       b => b.checked_out_at && b.checked_out_at >= twoWeeksAgo && b.checked_out_at < weekAgo,
     );
-    const lastWeekRevenue = lastWeekCompleted.reduce((sum, b) => sum + Number(b.final_total || 0), 0);
+    const lastWeekRevenue = lastWeekCompleted.reduce((sum, b) => sum + this.getBookingHotelRevenue(b), 0);
 
     return {
       today,
@@ -233,7 +243,7 @@ export class ReportsService {
     for (const b of bookings) {
       const month = b.created_at.toISOString().slice(0, 7); // YYYY-MM
       if (!monthlyMap[month]) monthlyMap[month] = { revenue: 0, bookings: 0, room_nights: 0 };
-      monthlyMap[month].revenue += Number(b.final_total || 0);
+      monthlyMap[month].revenue += this.getBookingHotelRevenue(b);
       monthlyMap[month].bookings += 1;
       monthlyMap[month].room_nights += b.rooms * b.nights;
     }
@@ -253,7 +263,7 @@ export class ReportsService {
       const rtId = b.room_type_id;
       const rtName = b.room_type?.name || 'Unknown';
       if (!byRoomType[rtId]) byRoomType[rtId] = { name: rtName, revenue: 0, bookings: 0, room_nights: 0 };
-      byRoomType[rtId].revenue += Number(b.final_total || 0);
+      byRoomType[rtId].revenue += this.getBookingHotelRevenue(b);
       byRoomType[rtId].bookings += 1;
       byRoomType[rtId].room_nights += b.rooms * b.nights;
     }
@@ -273,14 +283,10 @@ export class ReportsService {
   async getTopAgents(userId: string, sortBy: string = 'revenue', limit: number = 10) {
     const hotelId = await this.getHotelId(userId);
 
-    const bookings = await this.bookingRepo
-      .createQueryBuilder('b')
-      .where('b.hotel_id = :hotelId', { hotelId })
-      .andWhere('b.status IN (:...statuses)', {
-        statuses: [BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.PENDING],
-      })
-      .leftJoinAndSelect('b.agent', 'agent')
-      .getMany();
+    const allBookings = await this.bookingRepo.find({
+      where: { hotel_id: hotelId },
+      relations: ['agent'],
+    });
 
     const agentMap: Record<string, {
       agent_id: string;
@@ -295,12 +301,6 @@ export class ReportsService {
       avg_lead_time: number;
       lead_times: number[];
     }> = {};
-
-    // Also get cancellations for the cancel rate
-    const allBookings = await this.bookingRepo.find({
-      where: { hotel_id: hotelId },
-      relations: ['agent'],
-    });
 
     for (const b of allBookings) {
       const aid = b.agent_id;
@@ -323,7 +323,7 @@ export class ReportsService {
       agentMap[aid].total_bookings += 1;
 
       if ([BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.PENDING].includes(b.status as BookingStatus)) {
-        agentMap[aid].total_revenue += Number(b.final_total || 0);
+        agentMap[aid].total_revenue += this.getBookingHotelRevenue(b);
         agentMap[aid].total_room_nights += b.rooms * b.nights;
       }
       if (b.status === BookingStatus.CONFIRMED) agentMap[aid].confirmed += 1;
@@ -376,7 +376,7 @@ export class ReportsService {
       const active = rtBookings.filter(b =>
         [BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.PENDING].includes(b.status as BookingStatus),
       );
-      const revenue = active.reduce((sum, b) => sum + Number(b.final_total || 0), 0);
+      const revenue = active.reduce((sum, b) => sum + this.getBookingHotelRevenue(b), 0);
       const roomNights = active.reduce((sum, b) => sum + b.rooms * b.nights, 0);
       const cancelled = rtBookings.filter(b => b.status === BookingStatus.CANCELLED).length;
 
@@ -412,7 +412,7 @@ export class ReportsService {
     const overallRate = total > 0 ? Math.round((cancelled.length / total) * 100) : 0;
 
     // Lost revenue
-    const lostRevenue = cancelled.reduce((sum, b) => sum + Number(b.final_total || 0), 0);
+    const lostRevenue = cancelled.reduce((sum, b) => sum + this.getBookingHotelRevenue(b), 0);
 
     // By agent
     const agentCancels: Record<string, {
@@ -435,7 +435,7 @@ export class ReportsService {
       agentCancels[aid].total += 1;
       if (b.status === BookingStatus.CANCELLED) {
         agentCancels[aid].cancelled += 1;
-        agentCancels[aid].lost_revenue += Number(b.final_total || 0);
+        agentCancels[aid].lost_revenue += this.getBookingHotelRevenue(b);
       }
     }
 

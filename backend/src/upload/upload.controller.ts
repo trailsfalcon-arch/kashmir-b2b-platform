@@ -6,14 +6,16 @@ import {
   UploadedFile,
   UploadedFiles,
   BadRequestException,
+  ForbiddenException,
   Delete,
   Body,
 } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { UploadService } from './upload.service';
+import { HotelsService } from '../hotels/hotels.service';
 import { JwtAuthGuard, RolesGuard, VerifiedGuard } from '../common/guards';
-import { Roles } from '../common/decorators';
+import { Roles, CurrentUser } from '../common/decorators';
 import { UserRole } from '../common/enums';
 
 const IMAGE_FILTER = (req: any, file: Express.Multer.File, cb: Function) => {
@@ -30,7 +32,10 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB per file
 @UseGuards(JwtAuthGuard, RolesGuard, VerifiedGuard)
 @Roles(UserRole.HOTEL)
 export class UploadController {
-  constructor(private readonly uploadService: UploadService) {}
+  constructor(
+    private readonly uploadService: UploadService,
+    private readonly hotelsService: HotelsService,
+  ) {}
 
   // ── Upload single image ──
   @Post('image')
@@ -74,8 +79,35 @@ export class UploadController {
 
   // ── Delete image by public_id ──
   @Delete('image')
-  async deleteImage(@Body('public_id') publicId: string) {
+  async deleteImage(
+    @CurrentUser() user: any,
+    @Body('public_id') publicId: string,
+  ) {
     if (!publicId) throw new BadRequestException('public_id required');
+    if (user.role !== UserRole.ADMIN) {
+      let hotel: any;
+      try {
+        hotel = await this.hotelsService.findByUserId(user.id);
+      } catch (err) {
+        throw new ForbiddenException('You must have an active hotel listing to delete images');
+      }
+
+      if (!hotel) {
+        throw new ForbiddenException('You must have an active hotel listing to delete images');
+      }
+
+      const isInCover = typeof hotel.cover_image_url === 'string' && hotel.cover_image_url.includes(publicId);
+      let isInImages = false;
+      if (Array.isArray(hotel.images)) {
+        isInImages = hotel.images.some((img: string) => typeof img === 'string' && img.includes(publicId));
+      } else if (typeof hotel.images === 'string') {
+        isInImages = hotel.images.includes(publicId);
+      }
+
+      if (!isInCover && !isInImages) {
+        throw new ForbiddenException('You can only delete images belonging to your hotel listing');
+      }
+    }
     await this.uploadService.deleteImage(publicId);
     return { message: 'Image deleted' };
   }

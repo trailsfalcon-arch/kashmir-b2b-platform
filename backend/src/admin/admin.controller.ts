@@ -10,6 +10,9 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { AdminService } from './admin.service';
+import { HotelInvitesService } from './hotel-invites.service';
+import { InviteHotelDto } from './dto/invite-hotel.dto';
+import { SetAgentTierDto, LockCategoryDto, ReasonDto, OptionalNotesDto } from './dto';
 import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { Roles, CurrentUser } from '../common/decorators';
 import { UserRole } from '../common/enums';
@@ -19,7 +22,10 @@ import { AgentType } from '../users/entities/user.entity';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly invitesService: HotelInvitesService,
+  ) {}
 
   // ══════════════════════════════════
   // DASHBOARD
@@ -28,6 +34,11 @@ export class AdminController {
   @Get('dashboard')
   getDashboardStats() {
     return this.adminService.getDashboardStats();
+  }
+
+  @Get('leaderboard/agents')
+  getAgentLeaderboard(@Query('limit') limit?: number) {
+    return this.adminService.getAgentLeaderboard(limit ? Number(limit) : 10);
   }
 
   // ══════════════════════════════════
@@ -39,8 +50,16 @@ export class AdminController {
     @Query('status') status?: string,
     @Query('agent_type') agentType?: string,
     @Query('search') search?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
   ) {
-    return this.adminService.listAgents({ status, agent_type: agentType, search });
+    return this.adminService.listAgents({
+      status,
+      agent_type: agentType,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   @Get('agents/:id')
@@ -51,25 +70,25 @@ export class AdminController {
   @Patch('agents/:id/approve')
   approveAgent(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('notes') notes?: string,
+    @Body() dto?: OptionalNotesDto,
   ) {
-    return this.adminService.approveAgent(id, notes);
+    return this.adminService.approveAgent(id, dto?.notes);
   }
 
   @Patch('agents/:id/reject')
   rejectAgent(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('reason') reason: string,
+    @Body() dto: ReasonDto,
   ) {
-    return this.adminService.rejectAgent(id, reason);
+    return this.adminService.rejectAgent(id, dto.reason);
   }
 
   @Patch('agents/:id/tier')
   setAgentTier(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('agent_type') agentType: AgentType,
+    @Body() dto: SetAgentTierDto,
   ) {
-    return this.adminService.setAgentTier(id, agentType);
+    return this.adminService.setAgentTier(id, dto.agent_type);
   }
 
   @Patch('agents/:id/toggle-active')
@@ -86,8 +105,16 @@ export class AdminController {
     @Query('status') status?: string,
     @Query('city') city?: string,
     @Query('search') search?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
   ) {
-    return this.adminService.listHotels({ status, city, search });
+    return this.adminService.listHotels({
+      status,
+      city,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   @Get('hotels/:id')
@@ -103,9 +130,19 @@ export class AdminController {
   @Patch('hotels/:id/lock-category')
   lockHotelCategory(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('category') category: string,
+    @Body() dto: LockCategoryDto,
   ) {
-    return this.adminService.lockHotelCategory(id, category);
+    return this.adminService.lockHotelCategory(id, dto.category);
+  }
+
+  @Patch('hotels/:id/toggle-featured')
+  togglePortalChoice(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.togglePortalChoice(id);
+  }
+
+  @Patch('hotels/:id/toggle-agents-choice')
+  toggleAgentsChoice(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.toggleAgentsChoice(id);
   }
 
   // ══════════════════════════════════
@@ -121,16 +158,19 @@ export class AdminController {
   }
 
   @Patch('hotel-users/:id/approve')
-  approveHotelUser(@Param('id', ParseUUIDPipe) id: string) {
-    return this.adminService.approveHotelUser(id);
+  approveHotelUser(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto?: OptionalNotesDto,
+  ) {
+    return this.adminService.approveHotelUser(id, dto?.notes);
   }
 
   @Patch('hotel-users/:id/reject')
   rejectHotelUser(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('reason') reason: string,
+    @Body() dto: ReasonDto,
   ) {
-    return this.adminService.rejectHotelUser(id, reason);
+    return this.adminService.rejectHotelUser(id, dto.reason);
   }
 
   // ══════════════════════════════════
@@ -146,18 +186,42 @@ export class AdminController {
   approveUpgradeRequest(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: any,
-    @Body('notes') notes?: string,
+    @Body() dto?: OptionalNotesDto,
   ) {
-    return this.adminService.approveUpgradeRequest(id, user.id, notes);
+    return this.adminService.approveUpgradeRequest(id, user.id, dto?.notes);
   }
 
   @Patch('upgrade-requests/:id/reject')
   rejectUpgradeRequest(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: any,
-    @Body('notes') notes: string,
+    @Body() dto: ReasonDto,
   ) {
-    return this.adminService.rejectUpgradeRequest(id, user.id, notes);
+    return this.adminService.rejectUpgradeRequest(id, user.id, dto.reason);
+  }
+
+  // ══════════════════════════════════
+  // HOTEL INVITES (direct onboarding)
+  // ══════════════════════════════════
+
+  @Post('invites')
+  inviteHotel(@CurrentUser() user: any, @Body() dto: InviteHotelDto) {
+    return this.invitesService.invite(user.id, dto);
+  }
+
+  @Get('invites')
+  listInvites(@Query('status') status?: 'pending' | 'accepted') {
+    return this.invitesService.list(status);
+  }
+
+  @Post('invites/:userId/resend')
+  resendInvite(@Param('userId', ParseUUIDPipe) userId: string) {
+    return this.invitesService.resend(userId);
+  }
+
+  @Patch('invites/:userId/revoke')
+  revokeInvite(@Param('userId', ParseUUIDPipe) userId: string) {
+    return this.invitesService.revoke(userId);
   }
 
   // ══════════════════════════════════

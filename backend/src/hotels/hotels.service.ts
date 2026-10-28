@@ -63,7 +63,11 @@ export class HotelsService {
       });
     }
 
-    return query.orderBy('hotel.star_rating', 'DESC').getMany();
+    const hotels = await query.orderBy('hotel.star_rating', 'DESC').getMany();
+    return hotels.map((h) => {
+      const { verification_documents, ...rest } = h as any;
+      return rest;
+    });
   }
 
   // ── Discover Hotels (agent dashboard feed) ──
@@ -179,6 +183,13 @@ export class HotelsService {
       relations: ['user'],
     });
     if (!hotel) throw new NotFoundException('Hotel not found');
+    if (hotel.user) {
+      hotel.user = {
+        id: hotel.user.id,
+        name: hotel.user.name,
+        company_name: hotel.user.company_name,
+      } as any;
+    }
     return hotel;
   }
 

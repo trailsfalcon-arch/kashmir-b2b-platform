@@ -74,11 +74,11 @@ export class PlatformSettingsService implements OnModuleInit {
 
   async getBookingConfig() {
     return {
-      hold_duration_minutes: await this.get('hold_duration_minutes') || 120,
-      max_hold_per_agent: await this.get('max_hold_per_agent') || 5,
+      hold_duration_minutes: await this.get('hold_duration_minutes') ?? 120,
+      max_hold_per_agent: await this.get('max_hold_per_agent') ?? 5,
       auto_confirm_booking: await this.get('auto_confirm_booking') ?? false,
-      max_advance_booking_days: await this.get('max_advance_booking_days') || 365,
-      free_cancel_hours_before: await this.get('free_cancel_hours_before') || 48,
+      max_advance_booking_days: await this.get('max_advance_booking_days') ?? 365,
+      free_cancel_hours_before: await this.get('free_cancel_hours_before') ?? 48,
     };
   }
 

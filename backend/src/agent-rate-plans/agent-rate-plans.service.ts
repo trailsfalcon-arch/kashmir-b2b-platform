@@ -7,15 +7,22 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AgentRatePlan } from './entities/agent-rate-plan.entity';
+import { RoomType } from '../room-types/entities/room-type.entity';
+import { User } from '../users/entities/user.entity';
+import { UserRole, RateType } from '../common/enums';
 import { HotelsService } from '../hotels/hotels.service';
 import { CreateRatePlanDto, UpdateRatePlanDto } from './dto';
-import { RateType } from '../common/enums';
+import { todayString } from '../utils/date.utils';
 
 @Injectable()
 export class AgentRatePlansService {
   constructor(
     @InjectRepository(AgentRatePlan)
     private readonly ratePlanRepo: Repository<AgentRatePlan>,
+    @InjectRepository(RoomType)
+    private readonly roomTypeRepo: Repository<RoomType>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
     private readonly hotelsService: HotelsService,
   ) {}
 
@@ -23,12 +30,47 @@ export class AgentRatePlansService {
   async create(hotelUserId: string, dto: CreateRatePlanDto): Promise<AgentRatePlan> {
     const hotel = await this.hotelsService.findByUserId(hotelUserId);
 
+    // Validate that agent exists and has agent role
+    const agent = await this.userRepo.findOne({
+      where: { id: dto.agent_id, role: UserRole.AGENT },
+    });
+    if (!agent) {
+      throw new NotFoundException('Target agent not found');
+    }
+
+    // Validate room type belongs to this hotel if specified
+    if (dto.room_type_id) {
+      const roomType = await this.roomTypeRepo.findOne({
+        where: { id: dto.room_type_id, hotel_id: hotel.id },
+      });
+      if (!roomType) {
+        throw new BadRequestException('Room type does not belong to your hotel');
+      }
+    }
+
+    // Validate date bounds
+    if (dto.valid_from && dto.valid_to && dto.valid_from > dto.valid_to) {
+      throw new BadRequestException('valid_from must be on or before valid_to');
+    }
+
     // Validate rate type has correct data
     if (dto.rate_type === RateType.DISCOUNT_PERCENT && (!dto.discount_percent || dto.discount_percent <= 0)) {
       throw new BadRequestException('discount_percent is required for discount_percent rate type');
     }
     if (dto.rate_type === RateType.FLAT_RATE && (!dto.flat_rate || dto.flat_rate <= 0)) {
       throw new BadRequestException('flat_rate is required for flat_rate rate type');
+    }
+
+    if (!dto.room_type_id) {
+      const existingWide = await this.ratePlanRepo
+        .createQueryBuilder('rp')
+        .where('rp.hotel_id = :hotelId', { hotelId: hotel.id })
+        .andWhere('rp.agent_id = :agentId', { agentId: dto.agent_id })
+        .andWhere('rp.room_type_id IS NULL')
+        .getOne();
+      if (existingWide) {
+        throw new BadRequestException('A hotel-wide rate plan already exists for this agent');
+      }
     }
 
     const ratePlan = this.ratePlanRepo.create({
@@ -132,7 +174,7 @@ export class AgentRatePlansService {
     // the validity window was ignored entirely, so search quoted expired
     // rate plans that the booking engine (which does pass a date) refused to
     // honour — the price shown was not the price charged.
-    const effectiveDate = date ?? new Date().toISOString().split('T')[0];
+    const effectiveDate = date ?? todayString();
     if (!this.isPlanValidOn(ratePlan, effectiveDate)) {
       return { rate: standardRate, has_special_rate: false, rate_plan_id: null };
     }
@@ -175,6 +217,41 @@ export class AgentRatePlansService {
       }
       anyNightDiscounted = true;
       return { date, rate: this.applyPlan(ratePlan, standardRate) };
+    });
+
+    return {
+      rates_by_date,
+      has_special_rate: anyNightDiscounted,
+      rate_plan_id: anyNightDiscounted ? ratePlan.id : null,
+    };
+  }
+
+  async applyPlanToNightlyRates(
+    agentId: string,
+    hotelId: string,
+    roomTypeId: string,
+    nights: { date: string; standardRate: number }[],
+  ): Promise<{
+    rates_by_date: { date: string; rate: number }[];
+    has_special_rate: boolean;
+    rate_plan_id: string | null;
+  }> {
+    const ratePlan = await this.findApplicablePlan(agentId, hotelId, roomTypeId);
+    if (!ratePlan) {
+      return {
+        rates_by_date: nights.map((n) => ({ date: n.date, rate: n.standardRate })),
+        has_special_rate: false,
+        rate_plan_id: null,
+      };
+    }
+
+    let anyNightDiscounted = false;
+    const rates_by_date = nights.map((n) => {
+      if (!this.isPlanValidOn(ratePlan, n.date)) {
+        return { date: n.date, rate: n.standardRate };
+      }
+      anyNightDiscounted = true;
+      return { date: n.date, rate: this.applyPlan(ratePlan, n.standardRate) };
     });
 
     return {

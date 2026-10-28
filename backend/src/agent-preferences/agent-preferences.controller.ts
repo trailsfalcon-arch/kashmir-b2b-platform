@@ -11,7 +11,7 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { AgentPreferencesService } from './agent-preferences.service';
-import { AddPreferredHotelDto } from './dto';
+import { AddPreferredHotelDto, UpdatePreferredHotelDto } from './dto';
 import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { Roles, CurrentUser } from '../common/decorators';
 import { UserRole } from '../common/enums';
@@ -43,7 +43,7 @@ export class AgentPreferencesController {
   updatePreferred(
     @CurrentUser() user: any,
     @Param('hotelId', ParseUUIDPipe) hotelId: string,
-    @Body() updates: { notes?: string; priority?: number },
+    @Body() updates: UpdatePreferredHotelDto,
   ) {
     return this.prefService.updatePreferred(user.id, hotelId, updates);
   }

@@ -92,6 +92,35 @@ export class User {
   @Column({ type: 'timestamptz', nullable: true })
   last_login_at: Date;
 
+  // ── Invite onboarding ──
+  // Admin creates the property after a call or visit, then sends the owner a
+  // link. Only the SHA-256 of the token is stored, so a database leak does not
+  // hand out working invite links.
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  invite_token_hash: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  invite_expires_at: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  invited_at: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  invite_accepted_at: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  invited_by: string | null;
+
+  // Tokens issued before this timestamp are rejected (password change / reset).
+  @Column({ type: 'timestamptz', nullable: true })
+  password_changed_at: Date | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  password_reset_token_hash: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  password_reset_expires_at: Date | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 

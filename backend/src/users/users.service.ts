@@ -31,7 +31,19 @@ export class UsersService {
     const password_hash = await bcrypt.hash(createUserDto.password, salt);
 
     const user = this.userRepository.create({
-      ...createUserDto,
+      name: createUserDto.name,
+      email: createUserDto.email,
+      phone: createUserDto.phone,
+      role: createUserDto.role,
+      company_name: createUserDto.company_name,
+      gst_number: createUserDto.gst_number,
+      address: createUserDto.address,
+      city: createUserDto.city,
+      state: createUserDto.state,
+      agent_type: createUserDto.agent_type,
+      home_state: createUserDto.home_state,
+      destinations_served: createUserDto.destinations_served,
+      subscribed_states: createUserDto.subscribed_states,
       password_hash,
     });
 
@@ -150,12 +162,13 @@ export class UsersService {
       throw new BadRequestException('Current password is incorrect');
     }
 
-    // Hash new password
     const salt = await bcrypt.genSalt(12);
     const newHash = await bcrypt.hash(newPassword, salt);
 
-    // Update
-    await this.userRepository.update(userId, { password_hash: newHash });
+    await this.userRepository.update(userId, {
+      password_hash: newHash,
+      password_changed_at: new Date(),
+    });
 
     return { message: 'Password changed successfully' };
   }

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { ReviewsService } from './reviews.service';
+import { CreateReviewDto } from './dto';
 import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { Roles, CurrentUser } from '../common/decorators';
 import { UserRole } from '../common/enums';
@@ -23,18 +24,7 @@ export class ReviewsController {
   @Roles(UserRole.AGENT)
   createReview(
     @CurrentUser() user: any,
-    @Body() data: {
-      booking_id: string;
-      rating_overall: number;
-      rating_cleanliness: number;
-      rating_service: number;
-      rating_amenity_accuracy: number;
-      rating_value: number;
-      rating_location: number;
-      confirmed_amenities?: string[];
-      missing_amenities?: string[];
-      comments?: string;
-    },
+    @Body() data: CreateReviewDto,
   ) {
     return this.reviewsService.createReview(user.id, data);
   }

@@ -7,3 +7,9 @@ export { OccupancyType } from './occupancy-type.enum';
 export { VerificationStatus } from './verification-status.enum';
 export { DocumentType } from './document-type.enum';
 export { RateType } from './rate-type.enum';
+export {
+  VehicleType,
+  TripType,
+  VehicleAvailability,
+  TransportBookingStatus,
+} from './transport.enum';

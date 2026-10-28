@@ -9,6 +9,8 @@ import { VerificationDocument } from './entities/verification-document.entity';
 import { User } from '../users/entities/user.entity';
 import { VerificationStatus, DocumentType, UserRole } from '../common/enums';
 import { ReviewDocumentDto, ReviewVerificationDto } from './dto';
+import { unlink } from 'fs/promises';
+import { join } from 'path';
 
 @Injectable()
 export class VerificationService {
@@ -40,6 +42,10 @@ export class VerificationService {
     return [];
   }
 
+  async getDocumentById(id: string): Promise<VerificationDocument | null> {
+    return this.docRepository.findOne({ where: { id } });
+  }
+
   async saveDocument(
     userId: string,
     documentType: DocumentType,
@@ -51,17 +57,24 @@ export class VerificationService {
       where: { user_id: userId, document_type: documentType },
     });
 
+    const webPath = `uploads/verifications/${file.filename}`;
+
     if (existing) {
+      const previousPath = existing.file_path;
       existing.original_filename = file.originalname;
       existing.stored_filename = file.filename;
-      existing.file_path = file.path;
+      existing.file_path = webPath;
       existing.mime_type = file.mimetype;
       existing.file_size = file.size;
       existing.gps_latitude = gpsLatitude ?? null as any;
       existing.gps_longitude = gpsLongitude ?? null as any;
       existing.is_approved = false;
       existing.admin_notes = null as any;
-      return this.docRepository.save(existing);
+      const saved = await this.docRepository.save(existing);
+      if (previousPath && previousPath !== webPath) {
+        await unlink(join(process.cwd(), previousPath)).catch(() => undefined);
+      }
+      return saved;
     }
 
     const doc = this.docRepository.create({
@@ -69,7 +82,7 @@ export class VerificationService {
       document_type: documentType,
       original_filename: file.originalname,
       stored_filename: file.filename,
-      file_path: file.path,
+      file_path: webPath,
       mime_type: file.mimetype,
       file_size: file.size,
       gps_latitude: gpsLatitude,

@@ -10,7 +10,7 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { HotelsService } from './hotels.service';
-import { CreateHotelDto, UpdateHotelDto, SearchHotelDto } from './dto';
+import { CreateHotelDto, UpdateHotelDto, SearchHotelDto, RequestCategoryUpgradeDto } from './dto';
 import { JwtAuthGuard, RolesGuard, VerifiedGuard } from '../common/guards';
 import { Roles, CurrentUser } from '../common/decorators';
 import { UserRole } from '../common/enums';
@@ -58,11 +58,10 @@ export class HotelsController {
   @Roles(UserRole.HOTEL)
   async requestUpgrade(
     @CurrentUser() user: any,
-    @Body('requested_category') requestedCategory: string,
-    @Body('reason') reason?: string,
+    @Body() dto: RequestCategoryUpgradeDto,
   ) {
     const hotel = await this.hotelsService.findByUserId(user.id);
-    return this.hotelsService.requestCategoryUpgrade(hotel.id, user.id, requestedCategory, reason);
+    return this.hotelsService.requestCategoryUpgrade(hotel.id, user.id, dto.requested_category, dto.reason);
   }
 
   // ── Hotel views their upgrade requests ──
@@ -79,8 +78,10 @@ export class HotelsController {
   // to prevent UUID parse errors on named slugs
   @Get(':id')
   @UseGuards(JwtAuthGuard)
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.hotelsService.findById(id);
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+    const hotel = await this.hotelsService.findById(id);
+    const { verification_documents, ...publicHotel } = hotel as any;
+    return publicHotel;
   }
 
   // ── Update hotel (verified owner only) ──

@@ -2,6 +2,7 @@ import {
   Controller, Get, Post, Param, Body, UseGuards, ParseUUIDPipe,
 } from '@nestjs/common';
 import { AgentRatingsService } from './agent-ratings.service';
+import { CreateAgentRatingDto } from './dto';
 import { JwtAuthGuard, RolesGuard } from '../common/guards';
 import { Roles, CurrentUser } from '../common/decorators';
 import { UserRole } from '../common/enums';
@@ -17,14 +18,7 @@ export class AgentRatingsController {
   @Roles(UserRole.HOTEL)
   createRating(
     @CurrentUser() user: any,
-    @Body() data: {
-      booking_id: string;
-      rating_payment: number;
-      rating_guest_quality: number;
-      rating_communication: number;
-      rating_booking_accuracy: number;
-      comments?: string;
-    },
+    @Body() data: CreateAgentRatingDto,
   ) {
     return this.service.createRating(user.id, data);
   }

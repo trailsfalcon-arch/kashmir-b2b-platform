@@ -22,6 +22,8 @@ import { AgentPreferencesModule } from './agent-preferences/agent-preferences.mo
 import { AgentRatePlansModule } from './agent-rate-plans/agent-rate-plans.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { SearchModule } from './search/search.module';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { ReportsModule } from './reports/reports.module';
 import { AdminModule } from './admin/admin.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -29,6 +31,7 @@ import { EmailModule } from './email/email.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { UploadModule } from './upload/upload.module';
 import { AgentRatingsModule } from './agent-ratings/agent-ratings.module';
+import { TransportModule } from './transport/transport.module';
 
 @Module({
   imports: [
@@ -59,6 +62,13 @@ import { AgentRatingsModule } from './agent-ratings/agent-ratings.module';
     // Drives the booking hold-expiry job — without it, abandoned holds
     // keep decrementing available_rooms forever.
     ScheduleModule.forRoot(),
+    // Rate Limiting (100 req/min default per IP)
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 100,
+      },
+    ]),
     // Core
     AuthModule,
     UsersModule,
@@ -84,8 +94,16 @@ import { AgentRatingsModule } from './agent-ratings/agent-ratings.module';
     UploadModule,
     // Trust & Ratings
     AgentRatingsModule,
+    // Transport marketplace
+    TransportModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}

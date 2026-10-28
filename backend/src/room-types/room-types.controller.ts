@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Param,
   Body,
   UseGuards,
@@ -51,5 +52,12 @@ export class RoomTypesController {
     @Body() updateDto: UpdateRoomTypeDto,
   ) {
     return this.roomTypesService.update(id, user.id, updateDto);
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL)
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
+    return this.roomTypesService.remove(id, user.id);
   }
 }

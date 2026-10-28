@@ -9,8 +9,11 @@ import { Repository, Between } from 'typeorm';
 import { Inventory } from './entities/inventory.entity';
 import { RoomType } from '../room-types/entities/room-type.entity';
 import { Hotel } from '../hotels/entities/hotel.entity';
+import { Booking } from '../bookings/entities/booking.entity';
+import { BookingStatus } from '../common/enums';
 import { SetInventoryDto } from './dto';
 import { HotelsService } from '../hotels/hotels.service';
+import { eachDateInclusive, todayString } from '../utils/date.utils';
 
 @Injectable()
 export class InventoryService {
@@ -21,6 +24,8 @@ export class InventoryService {
     private readonly roomTypeRepository: Repository<RoomType>,
     @InjectRepository(Hotel)
     private readonly hotelRepository: Repository<Hotel>,
+    @InjectRepository(Booking)
+    private readonly bookingRepo: Repository<Booking>,
     private readonly hotelsService: HotelsService,
   ) {}
 
@@ -34,34 +39,45 @@ export class InventoryService {
       throw new ForbiddenException('Room type not found or does not belong to your hotel');
     }
 
-    const startDate = new Date(setDto.start_date);
-    const endDate = new Date(setDto.end_date);
-
-    if (startDate > endDate) {
+    if (setDto.start_date > setDto.end_date) {
       throw new BadRequestException('Start date must be on or before end date');
     }
 
-    if (startDate < new Date(new Date().toDateString())) {
+    if (setDto.start_date < todayString()) {
       throw new BadRequestException('Cannot set inventory for past dates');
     }
 
-    const dates: Date[] = [];
-    const current = new Date(startDate);
-    while (current <= endDate) {
-      dates.push(new Date(current));
-      current.setDate(current.getDate() + 1);
-    }
+    const dateStrings = eachDateInclusive(setDto.start_date, setDto.end_date);
 
     let count = 0;
-    for (const date of dates) {
-      const dateStr = date.toISOString().split('T')[0];
+    for (const dateStr of dateStrings) {
+
+      // Query all active booked/held rooms on this date so they are preserved
+      const bookedResult = await this.bookingRepo
+        .createQueryBuilder('b')
+        .where('b.room_type_id = :rtId', { rtId: setDto.room_type_id })
+        .andWhere('b.check_in <= :date', { date: dateStr })
+        .andWhere('b.check_out > :date', { date: dateStr })
+        .andWhere(
+          '(b.status IN (:...activeStatuses) OR (b.status = :heldStatus AND (b.hold_expires_at IS NULL OR b.hold_expires_at > :now)))',
+          {
+            activeStatuses: [BookingStatus.PENDING, BookingStatus.CONFIRMED],
+            heldStatus: BookingStatus.HELD,
+            now: new Date(),
+          },
+        )
+        .select('COALESCE(SUM(b.rooms), 0)', 'booked')
+        .getRawOne();
+
+      const activeBookedRooms = Number(bookedResult?.booked || 0);
+      const availableRooms = Math.max(0, setDto.available_rooms - activeBookedRooms);
 
       const existing = await this.inventoryRepository.findOne({
         where: { room_type_id: setDto.room_type_id, date: dateStr },
       });
 
       if (existing) {
-        existing.available_rooms = setDto.available_rooms;
+        existing.available_rooms = availableRooms;
         if (setDto.price_override !== undefined) existing.price_override = setDto.price_override;
         if (setDto.is_closed !== undefined) existing.is_closed = setDto.is_closed;
         if (setDto.min_nights !== undefined) existing.min_nights = setDto.min_nights;
@@ -70,7 +86,7 @@ export class InventoryService {
         const inv = this.inventoryRepository.create({
           room_type_id: setDto.room_type_id,
           date: dateStr,
-          available_rooms: setDto.available_rooms,
+          available_rooms: availableRooms,
           price_override: setDto.price_override,
           is_closed: setDto.is_closed || false,
           min_nights: setDto.min_nights || 1,

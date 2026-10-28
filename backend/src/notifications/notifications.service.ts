@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Notification, NotificationType } from './entities/notification.entity';
@@ -7,6 +7,8 @@ import { EmailService } from '../email/email.service';
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     @InjectRepository(Notification)
     private readonly notifRepo: Repository<Notification>,
@@ -108,7 +110,9 @@ export class NotificationsService {
       if (user) {
         await this.emailService.sendAgentApproved(user.email, user.name);
       }
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send agent approved email to ${agentId}: ${(e as Error).message}`);
+    }
 
     return notif;
   }
@@ -126,9 +130,71 @@ export class NotificationsService {
       if (user) {
         await this.emailService.sendAgentRejected(user.email, user.name, reason);
       }
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send agent rejected email to ${agentId}: ${(e as Error).message}`);
+    }
 
     return notif;
+  }
+
+  async notifyHotelApproved(hotelUserId: string, name: string) {
+    const notif = await this.create({
+      userId: hotelUserId,
+      type: NotificationType.AGENT_APPROVED,
+      title: 'Hotel Account Approved',
+      message: `Welcome, ${name}! Your hotel partner account has been verified and approved. You can now manage your inventory and receive bookings.`,
+    });
+
+    try {
+      const user = await this.getUserEmail(hotelUserId);
+      if (user) {
+        await this.emailService.sendAgentApproved(user.email, user.name);
+      }
+    } catch (e) {
+      this.logger.warn(`Failed to send hotel approved email to ${hotelUserId}: ${(e as Error).message}`);
+    }
+
+    return notif;
+  }
+
+  async notifyHotelRejected(hotelUserId: string, reason: string) {
+    const notif = await this.create({
+      userId: hotelUserId,
+      type: NotificationType.AGENT_REJECTED,
+      title: 'Hotel Account Verification Update',
+      message: `Your hotel verification was not approved. Reason: ${reason}. Please contact support for more details.`,
+    });
+
+    try {
+      const user = await this.getUserEmail(hotelUserId);
+      if (user) {
+        await this.emailService.sendAgentRejected(user.email, user.name, reason);
+      }
+    } catch (e) {
+      this.logger.warn(`Failed to send hotel rejected email to ${hotelUserId}: ${(e as Error).message}`);
+    }
+
+    return notif;
+  }
+
+  async notifyUpgradeApproved(hotelUserId: string, hotelName: string, category: string) {
+    return this.create({
+      userId: hotelUserId,
+      type: NotificationType.AGENT_TIER_CHANGED,
+      title: 'Category Upgrade Approved',
+      message: `Great news! Your category upgrade request for ${hotelName} has been approved. Your new market category is "${category}".`,
+      metadata: { hotel_name: hotelName, new_category: category },
+    });
+  }
+
+  async notifyUpgradeRejected(hotelUserId: string, hotelName: string, reason: string) {
+    return this.create({
+      userId: hotelUserId,
+      type: NotificationType.AGENT_REJECTED,
+      title: 'Category Upgrade Request Update',
+      message: `Your category upgrade request for ${hotelName} was not approved. Reason: ${reason}`,
+      metadata: { hotel_name: hotelName, reason },
+    });
   }
 
   async notifyAgentTierChanged(agentId: string, newTier: string) {
@@ -146,7 +212,9 @@ export class NotificationsService {
       if (user) {
         await this.emailService.sendAgentTierChanged(user.email, user.name, newTier);
       }
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send agent tier changed email to ${agentId}: ${(e as Error).message}`);
+    }
 
     return notif;
   }
@@ -165,7 +233,9 @@ export class NotificationsService {
       if (user) {
         await this.emailService.sendBookingConfirmed(user.email, user.name, bookingRef, hotelName);
       }
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send booking confirmed email to ${agentId}: ${(e as Error).message}`);
+    }
 
     return notif;
   }
@@ -184,7 +254,9 @@ export class NotificationsService {
       if (user) {
         await this.emailService.sendBookingCancelled(user.email, user.name, bookingRef, hotelName, reason);
       }
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send booking cancelled email to ${userId}: ${(e as Error).message}`);
+    }
 
     return notif;
   }
@@ -203,7 +275,9 @@ export class NotificationsService {
       if (user) {
         await this.emailService.sendNewBookingToHotel(user.email, user.name, bookingRef, agentName, checkIn);
       }
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send new booking email to hotel ${hotelUserId}: ${(e as Error).message}`);
+    }
 
     return notif;
   }

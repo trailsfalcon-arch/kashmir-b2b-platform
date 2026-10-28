@@ -146,7 +146,7 @@ export class Hotel {
   @Column({ type: 'varchar', length: 100, nullable: true })
   state: string;
 
-  @Column({ type: 'boolean', default: false })
+  @Column({ type: 'boolean', default: true })
   outbound_visible: boolean;
 
   @Column({ type: 'boolean', default: false })

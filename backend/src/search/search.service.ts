@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Between, In, Repository } from 'typeorm';
 import { Hotel } from '../hotels/entities/hotel.entity';
 import { RoomType } from '../room-types/entities/room-type.entity';
 import { Inventory } from '../inventory/entities/inventory.entity';
@@ -10,6 +10,8 @@ import { AgentRatePlansService } from '../agent-rate-plans/agent-rate-plans.serv
 import { AgentPreferencesService } from '../agent-preferences/agent-preferences.service';
 import { SearchAvailabilityDto } from './dto';
 import { MealPlan, OccupancyType } from '../common/enums';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { eachNight, todayString, addDays } from '../utils/date.utils';
 
 export interface RoomTypeResult {
   room_type_id: string;
@@ -38,6 +40,12 @@ export interface RoomTypeResult {
   rooms_requested: number;
   // Per-night agent rate across the stay (a rate plan may cover only part of it)
   rates_by_date: { date: string; rate: number }[];
+  // Published rack rate and the agent's margin against it. Null when the hotel
+  // has not published a rack rate, or when it is not above the agent rate.
+  rack_rate_per_night?: number | null;
+  rack_total?: number | null;
+  margin_per_night?: number | null;
+  margin_percent?: number | null;
 }
 
 export interface HotelResult {
@@ -53,6 +61,11 @@ export interface HotelResult {
   check_out_time: string;
   accommodation_type: string;
   market_category: string;
+  hotel_category?: string;
+  platform_category?: string;
+  is_featured?: boolean;
+  agents_choice?: boolean;
+  hracc_verified?: boolean;
   cover_image_url: string;
   platform_score: number;
   is_preferred: boolean;
@@ -77,6 +90,7 @@ export class SearchService {
     private readonly userRepo: Repository<User>,
     private readonly ratePlanService: AgentRatePlansService,
     private readonly prefService: AgentPreferencesService,
+    private readonly settingsService: PlatformSettingsService,
   ) {}
 
   // ═══════════════════════════════════════════════════════
@@ -108,41 +122,124 @@ export class SearchService {
   }
 
   // ═══════════════════════════════════════════════════════
-  // Get rate cards for a room type, filtered by agent's tier
+  // Get rate cards for a room type, filtered by agent's tier & stay dates
   // Falls back to LOCAL rates if OUTBOUND rates not configured
   // ═══════════════════════════════════════════════════════
   private async getRateCardsForAgent(
     roomTypeId: string,
     agentRateType: RoomRateType,
+    dates: string[],
     mealPlanFilter?: MealPlan,
   ): Promise<{ rateCards: RoomTypeRate[]; appliedRateType: RoomRateType }> {
-    // Build base where clause
-    const where: any = {
-      room_type_id: roomTypeId,
-      is_active: true,
-      rate_type: agentRateType,
-    };
-    if (mealPlanFilter) where.meal_plan = mealPlanFilter;
+    const firstDate = dates[0];
+    const lastDate = dates[dates.length - 1];
 
-    let rateCards = await this.rateCardRepo.find({ where });
+    const buildQuery = (rateType: RoomRateType) => {
+      const qb = this.rateCardRepo
+        .createQueryBuilder('rc')
+        .where('rc.room_type_id = :roomTypeId', { roomTypeId })
+        .andWhere('rc.is_active = true')
+        .andWhere('rc.rate_type = :rateType', { rateType });
+
+      // Overlap the stay, not contain it — booking prices per night.
+      if (firstDate && lastDate) {
+        qb.andWhere('(rc.valid_from IS NULL OR rc.valid_from <= :lastDate)', { lastDate });
+        qb.andWhere('(rc.valid_to IS NULL OR rc.valid_to >= :firstDate)', { firstDate });
+      }
+
+      if (mealPlanFilter) {
+        qb.andWhere('rc.meal_plan = :mealPlan', { mealPlan: mealPlanFilter });
+      }
+
+      return qb.getMany();
+    };
+
+    let rateCards = await buildQuery(agentRateType);
 
     // If agent is outbound and no outbound rates exist, fall back to local
     if (rateCards.length === 0 && agentRateType === RoomRateType.OUTBOUND) {
-      const fallbackWhere: any = {
-        room_type_id: roomTypeId,
-        is_active: true,
-        rate_type: RoomRateType.LOCAL,
-      };
-      if (mealPlanFilter) fallbackWhere.meal_plan = mealPlanFilter;
-
-      rateCards = await this.rateCardRepo.find({ where: fallbackWhere });
-
-      if (rateCards.length > 0) {
-        return { rateCards, appliedRateType: RoomRateType.LOCAL };
+      const fallbackRateCards = await buildQuery(RoomRateType.LOCAL);
+      if (fallbackRateCards.length > 0) {
+        return { rateCards: fallbackRateCards, appliedRateType: RoomRateType.LOCAL };
       }
     }
 
     return { rateCards, appliedRateType: agentRateType };
+  }
+
+  /**
+   * Rack rates for a room type, valid across the stay.
+   * Display only. These are never fed into booking, they exist so the agent
+   * can see the published price and therefore their own margin.
+   */
+  private async getRackCards(
+    roomTypeId: string,
+    dates: string[],
+    mealPlanFilter?: MealPlan,
+  ): Promise<Map<string, RoomTypeRate>> {
+    const firstDate = dates[0];
+    const lastDate = dates[dates.length - 1];
+
+    const qb = this.rateCardRepo
+      .createQueryBuilder('rc')
+      .where('rc.room_type_id = :roomTypeId', { roomTypeId })
+      .andWhere('rc.is_active = true')
+      .andWhere('rc.rate_type = :rateType', { rateType: RoomRateType.RACK });
+
+    if (firstDate && lastDate) {
+      qb.andWhere('(rc.valid_from IS NULL OR rc.valid_from <= :lastDate)', { lastDate });
+      qb.andWhere('(rc.valid_to IS NULL OR rc.valid_to >= :firstDate)', { firstDate });
+    }
+    if (mealPlanFilter) qb.andWhere('rc.meal_plan = :mealPlan', { mealPlan: mealPlanFilter });
+
+    const cards = await qb.getMany();
+    return new Map(cards.map((c) => [c.meal_plan as string, c]));
+  }
+
+  private cardValidOn(card: RoomTypeRate, date: string): boolean {
+    if (card.valid_from && card.valid_from > date) return false;
+    if (card.valid_to && card.valid_to < date) return false;
+    return true;
+  }
+
+  private pickCardForDate(cards: RoomTypeRate[], date: string): RoomTypeRate | null {
+    const matches = cards.filter((c) => this.cardValidOn(c, date));
+    if (matches.length === 0) return null;
+    matches.sort((a, b) => {
+      if (a.valid_from && b.valid_from) return b.valid_from.localeCompare(a.valid_from);
+      if (a.valid_from) return -1;
+      if (b.valid_from) return 1;
+      return 0;
+    });
+    return matches[0];
+  }
+
+  private occupancyBase(card: RoomTypeRate, occ: OccupancyType): number | null {
+    switch (occ) {
+      case OccupancyType.SINGLE:
+        return card.single_available ? Number(card.single_rate) : null;
+      case OccupancyType.DOUBLE:
+        return card.double_available ? Number(card.double_rate) : null;
+      case OccupancyType.TRIPLE:
+        return card.triple_available && card.triple_rate ? Number(card.triple_rate) : null;
+      case OccupancyType.QUAD:
+        return card.quad_available && card.quad_rate ? Number(card.quad_rate) : null;
+      default:
+        return null;
+    }
+  }
+
+  /** Pull the rate for one occupancy off a rack card, if the hotel published one. */
+  private rackRateFor(card: RoomTypeRate | undefined, occ: OccupancyType): number | null {
+    if (!card) return null;
+    const raw =
+      occ === OccupancyType.SINGLE ? card.single_rate
+      : occ === OccupancyType.DOUBLE ? card.double_rate
+      : occ === OccupancyType.TRIPLE ? card.triple_rate
+      : occ === OccupancyType.QUAD ? card.quad_rate
+      : null;
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? value : null;
   }
 
   async searchAvailability(
@@ -154,11 +251,7 @@ export class SearchService {
     preferred_count: number;
     results: HotelResult[];
   }> {
-    const checkIn = new Date(dto.check_in);
-    const checkOut = new Date(dto.check_out);
-    const nights = Math.ceil(
-      (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24),
-    );
+    const nights = eachNight(dto.check_in, dto.check_out).length;
 
     // ── Resolve agent's rate tier ──
     // Resolved before the early returns so search_params has the same shape on
@@ -181,14 +274,17 @@ export class SearchService {
     if (nights <= 0) {
       return { search_params: searchParams, results_count: 0, preferred_count: 0, results: [] };
     }
-
-    // Build date array
-    const dates: string[] = [];
-    const current = new Date(checkIn);
-    while (current < checkOut) {
-      dates.push(current.toISOString().split('T')[0]);
-      current.setDate(current.getDate() + 1);
+    const today = todayString();
+    if (dto.check_in < today) {
+      return { search_params: searchParams, results_count: 0, preferred_count: 0, results: [] };
     }
+    const bookingConfig = await this.settingsService.getBookingConfig();
+    const latestCheckIn = addDays(today, bookingConfig.max_advance_booking_days);
+    if (dto.check_in > latestCheckIn) {
+      return { search_params: searchParams, results_count: 0, preferred_count: 0, results: [] };
+    }
+
+    const dates = eachNight(dto.check_in, dto.check_out);
 
     // ── Get agent's preferred hotels for this city ──
     const preferredHotelIds = await this.prefService.getPreferredHotelIds(
@@ -231,10 +327,11 @@ export class SearchService {
       });
     }
 
-    if (dto.preferred_only && preferredHotelIds.length > 0) {
-      hotelQuery = hotelQuery.andWhere('h.id IN (:...prefIds)', {
-        prefIds: preferredHotelIds,
-      });
+    if (dto.preferred_only) {
+      if (preferredHotelIds.length === 0) {
+        return { search_params: searchParams, results_count: 0, preferred_count: 0, results: [] };
+      }
+      hotelQuery = hotelQuery.andWhere('h.id IN (:...prefIds)', { prefIds: preferredHotelIds });
     }
 
     const hotels = await hotelQuery.getMany();
@@ -243,32 +340,43 @@ export class SearchService {
       return { search_params: searchParams, results_count: 0, preferred_count: 0, results: [] };
     }
 
+    const roomTypes = await this.roomTypeRepo.find({
+      where: { hotel_id: In(hotels.map(hotel => hotel.id)), is_active: true },
+    });
+    const roomTypesByHotel = new Map<string, RoomType[]>();
+    for (const roomType of roomTypes) {
+      const list = roomTypesByHotel.get(roomType.hotel_id) ?? [];
+      list.push(roomType);
+      roomTypesByHotel.set(roomType.hotel_id, list);
+    }
+
+    const inventoryRows = roomTypes.length === 0 ? [] : await this.inventoryRepo.find({
+      where: {
+        room_type_id: In(roomTypes.map(roomType => roomType.id)),
+        date: Between(dates[0], dates[dates.length - 1]),
+      },
+    });
+    const inventoryByRoomAndDate = new Map(
+      inventoryRows.map(row => [`${row.room_type_id}:${row.date}`, row]),
+    );
+
     // ── For each hotel, find available room types with TIER-AWARE rates ──
     const results: HotelResult[] = [];
 
     for (const hotel of hotels) {
-      // Get room types for this hotel
-      const roomTypes = await this.roomTypeRepo.find({
-        where: { hotel_id: hotel.id },
-      });
+      const hotelRoomTypes = roomTypesByHotel.get(hotel.id) ?? [];
 
       const roomTypeResults: RoomTypeResult[] = [];
 
-      for (const rt of roomTypes) {
+      for (const rt of hotelRoomTypes) {
         // Check inventory availability for ALL dates
         let minAvailable = Infinity;
         let allDatesAvailable = true;
 
         for (const dateStr of dates) {
-          const inv = await this.inventoryRepo.findOne({
-            where: {
-              room_type_id: rt.id,
-              date: dateStr,
-              is_closed: false,
-            },
-          });
+          const inv = inventoryByRoomAndDate.get(`${rt.id}:${dateStr}`);
 
-          if (!inv || inv.available_rooms < dto.rooms) {
+          if (!inv || inv.is_closed || inv.available_rooms < dto.rooms || nights < inv.min_nights) {
             allDatesAvailable = false;
             break;
           }
@@ -285,91 +393,121 @@ export class SearchService {
         // Local DMC agent → local rate cards
         // Outbound agent → outbound rate cards (fallback to local)
         // ════════════════════════════════════════════════
-        const { rateCards, appliedRateType } = await this.getRateCardsForAgent(
+        let { rateCards, appliedRateType } = await this.getRateCardsForAgent(
           rt.id,
           agentRateType,
+          dates,
           dto.meal_plan || undefined,
         );
 
+        // Fallback to room_type.base_price if no rate card is configured
+        if (rateCards.length === 0 && rt.base_price && Number(rt.base_price) > 0) {
+          rateCards = [
+            {
+              id: 'fallback-' + rt.id,
+              room_type_id: rt.id,
+              meal_plan: MealPlan.EP,
+              rate_type: agentRateType,
+              single_available: true,
+              single_rate: Number(rt.base_price),
+              double_available: true,
+              double_rate: Number(rt.base_price),
+              triple_available: false,
+              triple_rate: null,
+              quad_available: false,
+              quad_rate: null,
+              extra_bed_charge: 0,
+              child_with_bed_rate: 0,
+              child_no_bed_rate: 0,
+              infant_rate: 0,
+            } as any,
+          ];
+          appliedRateType = agentRateType;
+        }
+
         if (rateCards.length === 0) continue;
 
-        // For each rate card, build results with occupancy options
-        for (const rc of rateCards) {
-          // Determine which occupancy types to show
-          const occupancies: OccupancyType[] = [];
+        // Published rates, keyed by meal plan. Display only.
+        const rackByMealPlan = await this.getRackCards(
+          rt.id,
+          dates,
+          dto.meal_plan || undefined,
+        );
 
-          if (dto.occupancy_type) {
-            occupancies.push(dto.occupancy_type);
-          } else {
-            if (rc.single_available) occupancies.push(OccupancyType.SINGLE);
-            if (rc.double_available) occupancies.push(OccupancyType.DOUBLE);
-            if (rc.triple_available && rc.triple_rate) occupancies.push(OccupancyType.TRIPLE);
-            if (rc.quad_available && rc.quad_rate) occupancies.push(OccupancyType.QUAD);
-          }
+        const cardsByMeal = new Map<string, RoomTypeRate[]>();
+        for (const rc of rateCards) {
+          const list = cardsByMeal.get(rc.meal_plan as string) ?? [];
+          list.push(rc);
+          cardsByMeal.set(rc.meal_plan as string, list);
+        }
+
+        for (const [mealPlan, cards] of cardsByMeal) {
+          const occupancies: OccupancyType[] = dto.occupancy_type
+            ? [dto.occupancy_type]
+            : [OccupancyType.SINGLE, OccupancyType.DOUBLE, OccupancyType.TRIPLE, OccupancyType.QUAD];
 
           for (const occ of occupancies) {
-            // Get base rate for this occupancy from TIER rate card
-            let standardRate: number;
-            switch (occ) {
-              case OccupancyType.SINGLE:
-                if (!rc.single_available) continue;
-                standardRate = Number(rc.single_rate);
-                break;
-              case OccupancyType.DOUBLE:
-                if (!rc.double_available) continue;
-                standardRate = Number(rc.double_rate);
-                break;
-              case OccupancyType.TRIPLE:
-                if (!rc.triple_available || !rc.triple_rate) continue;
-                standardRate = Number(rc.triple_rate);
-                break;
-              case OccupancyType.QUAD:
-                if (!rc.quad_available || !rc.quad_rate) continue;
-                standardRate = Number(rc.quad_rate);
-                break;
-              default:
-                continue;
-            }
+            const nightly: { date: string; standardRate: number }[] = [];
+            let extrasCard: RoomTypeRate | null = null;
+            let skip = false;
 
-            // ════════════════════════════════════════════════
-            // LAYER 2: Agent-specific private rate on top
-            // Hotel gave this specific agent a special deal
-            //
-            // Priced per night across the stay, the same way the booking
-            // engine prices it — a rate plan that expires mid-stay must not
-            // be advertised as covering every night.
-            // ════════════════════════════════════════════════
-            const agentRateResult = await this.ratePlanService.getAgentRatesForDates(
+            for (const dateStr of dates) {
+              let card = this.pickCardForDate(cards, dateStr);
+              if (!card && Number(rt.base_price) > 0 && mealPlan === MealPlan.EP
+                  && (occ === OccupancyType.SINGLE || occ === OccupancyType.DOUBLE)) {
+                card = {
+                  single_available: true,
+                  double_available: true,
+                  single_rate: Number(rt.base_price),
+                  double_rate: Number(rt.base_price),
+                  extra_bed_charge: 0,
+                  child_with_bed_rate: 0,
+                  child_no_bed_rate: 0,
+                  infant_rate: 0,
+                } as RoomTypeRate;
+              }
+              if (!card) { skip = true; break; }
+              const base = this.occupancyBase(card, occ);
+              if (base == null || !Number.isFinite(base)) { skip = true; break; }
+
+              const inv = inventoryByRoomAndDate.get(`${rt.id}:${dateStr}`);
+              const multiplier = inv?.price_override && Number(rt.base_price) > 0
+                ? Number(inv.price_override) / Number(rt.base_price)
+                : 1;
+              const standardRoomRate = Math.round(base * multiplier * 100) / 100;
+              nightly.push({ date: dateStr, standardRate: standardRoomRate });
+              if (!extrasCard) extrasCard = card;
+            }
+            if (skip || nightly.length !== dates.length) continue;
+
+            const agentRateResult = await this.ratePlanService.applyPlanToNightlyRates(
               agentId,
               hotel.id,
               rt.id,
-              standardRate,
-              dates,
+              nightly,
             );
 
             const agentNightlyTotal = agentRateResult.rates_by_date.reduce(
               (sum, night) => sum + night.rate,
               0,
             );
-            // Headline "per night" figure is the stay average, so that
-            // agent_rate_per_night × nights always reconciles with the total.
+            const standardNightlyTotal = nightly.reduce((sum, n) => sum + n.standardRate, 0);
             const agentRate = Math.round((agentNightlyTotal / nights) * 100) / 100;
-
-            // Calculate totals
-            const standardTotal = standardRate * dto.rooms * nights;
+            const standardRate = Math.round((standardNightlyTotal / nights) * 100) / 100;
+            const standardTotal = Math.round(standardNightlyTotal * dto.rooms * 100) / 100;
             const agentTotal = Math.round(agentNightlyTotal * dto.rooms * 100) / 100;
 
-            // Apply price filters on agent rate
             if (dto.min_price && agentRate < dto.min_price) continue;
             if (dto.max_price && agentRate > dto.max_price) continue;
 
+            const rc = extrasCard!;
             roomTypeResults.push({
               room_type_id: rt.id,
               room_type_name: rt.name,
               description: rt.description,
               max_occupancy: rt.max_adults,
               amenities: rt.amenities || [],
-              meal_plan: rc.meal_plan,
+              meal_plan: mealPlan as MealPlan,
               occupancy_type: occ,
               rate_type: appliedRateType,
               standard_rate_per_night: standardRate,
@@ -385,6 +523,19 @@ export class SearchService {
               nights,
               rooms_requested: dto.rooms,
               rates_by_date: agentRateResult.rates_by_date,
+              ...(() => {
+                const rack = this.rackRateFor(rackByMealPlan.get(mealPlan), occ);
+                if (!rack || rack <= agentRate) {
+                  return { rack_rate_per_night: rack, rack_total: null, margin_per_night: null, margin_percent: null };
+                }
+                const marginPerNight = Math.round((rack - agentRate) * 100) / 100;
+                return {
+                  rack_rate_per_night: rack,
+                  rack_total: Math.round(rack * dto.rooms * nights * 100) / 100,
+                  margin_per_night: marginPerNight,
+                  margin_percent: Math.round((marginPerNight / rack) * 100),
+                };
+              })(),
             });
           }
         }
@@ -411,6 +562,11 @@ export class SearchService {
         check_out_time: hotel.check_out_time,
         accommodation_type: hotel.accommodation_type,
         market_category: hotel.market_category,
+        hotel_category: hotel.hotel_category,
+        platform_category: hotel.platform_category,
+        is_featured: hotel.is_featured,
+        agents_choice: hotel.agents_choice,
+        hracc_verified: hotel.hracc_verified,
         cover_image_url: hotel.cover_image_url,
         platform_score: hotel.platform_score,
         is_preferred: isPreferred,
@@ -497,6 +653,11 @@ export class SearchService {
           check_out_time: hotel.check_out_time,
           accommodation_type: hotel.accommodation_type,
           market_category: hotel.market_category,
+          hotel_category: hotel.hotel_category,
+          platform_category: hotel.platform_category,
+          is_featured: !!hotel.is_featured,
+          agents_choice: !!hotel.agents_choice,
+          hracc_verified: !!hotel.hracc_verified,
           cover_image_url: hotel.cover_image_url,
           platform_score: hotel.platform_score,
           is_preferred: hotel.is_preferred,
@@ -507,9 +668,24 @@ export class SearchService {
           max_adults: rt.max_occupancy,
           max_children: 0,
           meal_plan: rt.meal_plan,
+          occupancy_type: rt.occupancy_type,
+          extra_bed_charge: rt.extra_bed_charge,
+          child_with_bed_rate: rt.child_with_bed_rate,
+          child_no_bed_rate: rt.child_no_bed_rate,
+          infant_rate: rt.infant_rate,
           base_price: rt.standard_rate_per_night,
           amenities: rt.amenities,
         },
+        meal_plan: rt.meal_plan,
+        occupancy_type: rt.occupancy_type,
+        extra_bed_charge: rt.extra_bed_charge,
+        child_with_bed_rate: rt.child_with_bed_rate,
+        child_no_bed_rate: rt.child_no_bed_rate,
+        infant_rate: rt.infant_rate,
+        rack_rate_per_night: rt.rack_rate_per_night ?? null,
+        rack_total: rt.rack_total ?? null,
+        margin_per_night: rt.margin_per_night ?? null,
+        margin_percent: rt.margin_percent ?? null,
         availability: {
           rooms_available: rt.min_available_rooms,
           rooms_requested: rt.rooms_requested,

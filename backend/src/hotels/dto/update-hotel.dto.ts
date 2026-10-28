@@ -134,6 +134,10 @@ export class UpdateHotelDto {
   @IsOptional()
   outbound_visible?: boolean;
 
+  @IsArray()
+  @IsOptional()
+  preferred_agents?: string[];
+
   // ═══ Property Information ═══
 
   @IsInt()
@@ -192,13 +196,4 @@ export class UpdateHotelDto {
     uploaded_at: string;
   }>;
 
-  // ═══ Platform Score (auto-calculated) ═══
-
-  @IsNumber()
-  @IsOptional()
-  platform_score?: number;
-
-  @IsObject()
-  @IsOptional()
-  platform_score_breakdown?: Record<string, number>;
 }

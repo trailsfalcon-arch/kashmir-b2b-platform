@@ -6,7 +6,7 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
-  Unique,
+  Index,
 } from 'typeorm';
 import { RoomType } from '../../room-types/entities/room-type.entity';
 import { MealPlan } from '../../common/enums';
@@ -14,13 +14,23 @@ import { MealPlan } from '../../common/enums';
 export enum RateType {
   LOCAL = 'local',
   OUTBOUND = 'outbound',
+  /**
+   * Published walk-in / public rate. Display only: it is shown to agents so
+   * they can see their margin, and must never be selected as a booking rate.
+   * Booking always prices off the agent's own tier (local or outbound).
+   */
+  RACK = 'rack',
 }
+
+/** The tiers an agent can actually be charged at. Excludes RACK by design. */
+export const BOOKABLE_RATE_TYPES: RateType[] = [RateType.LOCAL, RateType.OUTBOUND];
 
 // One row per room type × meal plan × rate type × validity period
 // Deluxe Room × CP × local = local DMC rates
 // Deluxe Room × CP × outbound = outbound agent rates
+// Deluxe Room × CP × rack = published rate, shown for margin comparison
 @Entity('room_type_rates')
-@Unique(['room_type_id', 'meal_plan', 'rate_type'])
+@Index(['room_type_id', 'meal_plan', 'rate_type'])
 export class RoomTypeRate {
   @PrimaryGeneratedColumn('uuid')
   id: string;

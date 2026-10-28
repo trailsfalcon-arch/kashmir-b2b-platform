@@ -54,8 +54,9 @@ export class RoomTypeRatesController {
   getRatesForRoomType(
     @Param('roomTypeId', ParseUUIDPipe) roomTypeId: string,
     @Query('rate_type') rateType?: string,
+    @CurrentUser() user?: any,
   ) {
-    return this.rateService.getRatesForRoomType(roomTypeId, rateType as RateType);
+    return this.rateService.getRatesForRoomType(roomTypeId, rateType as RateType, user);
   }
 
   // Hotel: Update a rate card

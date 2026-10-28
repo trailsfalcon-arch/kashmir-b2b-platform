@@ -234,6 +234,25 @@ export class EmailService {
     return this.send(to, `Booking ${bookingRef} Cancelled`, html);
   }
 
+  async sendPasswordReset(to: string, name: string, url: string) {
+    const html = this.wrap(`
+      <h2 style="margin:0 0 16px;color:#111827;font-size:20px;">Reset your password</h2>
+      <p style="color:#374151;font-size:15px;line-height:1.6;">
+        Hi <strong>${name}</strong>,
+      </p>
+      <p style="color:#374151;font-size:15px;line-height:1.6;">
+        We received a request to reset your Zaal password. This link expires in one hour.
+      </p>
+      <div style="text-align:center;margin:28px 0;">
+        <a href="${url}" style="display:inline-block;background:#0f2440;color:#ffffff;padding:12px 32px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">
+          Choose a new password
+        </a>
+      </div>
+      <p style="color:#6b7280;font-size:13px;">If you did not request this, you can ignore this email.</p>
+    `);
+    return this.send(to, 'Reset your Zaal password', html);
+  }
+
   async sendNewBookingToHotel(to: string, hotelName: string, bookingRef: string, agentName: string, checkIn: string) {
     const html = this.wrap(`
       <div style="text-align:center;margin-bottom:24px;">

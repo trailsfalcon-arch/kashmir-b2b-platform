@@ -12,6 +12,7 @@ import { RoomType } from '../room-types/entities/room-type.entity';
 import { HotelsService } from '../hotels/hotels.service';
 import { CreateRateCardDto, UpdateRateCardDto } from './dto';
 import { MealPlan, OccupancyType } from '../common/enums';
+import { todayString } from '../utils/date.utils';
 
 @Injectable()
 export class RoomTypeRatesService {
@@ -38,19 +39,30 @@ export class RoomTypeRatesService {
       throw new BadRequestException('valid_from must be before valid_to');
     }
 
-    const existing = await this.rateRepo.findOne({
-      where: { room_type_id: dto.room_type_id, meal_plan: dto.meal_plan, rate_type: rateType },
-    });
+    const validFrom = dto.valid_from || null;
+    const validTo = dto.valid_to || null;
+
+    // Reject overlapping periods so rate selection remains deterministic.
+    const qb = this.rateRepo.createQueryBuilder('rate')
+      .where('rate.room_type_id = :roomTypeId', { roomTypeId: dto.room_type_id })
+      .andWhere('rate.meal_plan = :mealPlan', { mealPlan: dto.meal_plan })
+      .andWhere('rate.rate_type = :rateType', { rateType })
+      .andWhere('(rate.valid_to IS NULL OR :validFrom IS NULL OR rate.valid_to >= :validFrom)', { validFrom })
+      .andWhere('(rate.valid_from IS NULL OR :validTo IS NULL OR rate.valid_from <= :validTo)', { validTo });
+
+    const existing = await qb.getOne();
     if (existing) {
-      throw new ConflictException(`Rate card for ${dto.meal_plan} (${rateType}) already exists. Use PATCH to update.`);
+      throw new BadRequestException(
+        `Rate card for ${dto.meal_plan} (${rateType}) overlaps an existing validity period`,
+      );
     }
 
     const rate = this.rateRepo.create({
       room_type_id: dto.room_type_id,
       meal_plan: dto.meal_plan,
       rate_type: rateType,
-      valid_from: dto.valid_from || null,
-      valid_to: dto.valid_to || null,
+      valid_from: validFrom,
+      valid_to: validTo,
       single_rate: dto.single_rate,
       double_rate: dto.double_rate,
       triple_rate: dto.triple_rate || null,
@@ -71,18 +83,34 @@ export class RoomTypeRatesService {
     const results: RoomTypeRate[] = [];
     for (const dto of dtos) {
       const rateType: RateType = (dto.rate_type as RateType) || RateType.LOCAL;
+      const validFrom = dto.valid_from || null;
+      const validTo = dto.valid_to || null;
+
       try {
         const rate = await this.create(hotelUserId, dto);
         results.push(rate);
       } catch (error) {
-        if (error instanceof ConflictException) {
-          const existing = await this.rateRepo.findOne({
-            where: { room_type_id: dto.room_type_id, meal_plan: dto.meal_plan, rate_type: rateType },
-          });
+        if (error instanceof ConflictException || error instanceof BadRequestException) {
+          const qb = this.rateRepo.createQueryBuilder('rate')
+            .where('rate.room_type_id = :roomTypeId', { roomTypeId: dto.room_type_id })
+            .andWhere('rate.meal_plan = :mealPlan', { mealPlan: dto.meal_plan })
+            .andWhere('rate.rate_type = :rateType', { rateType });
+
+          if (validFrom) {
+            qb.andWhere('rate.valid_from = :validFrom', { validFrom });
+          } else {
+            qb.andWhere('rate.valid_from IS NULL');
+          }
+
+          if (validTo) {
+            qb.andWhere('rate.valid_to = :validTo', { validTo });
+          } else {
+            qb.andWhere('rate.valid_to IS NULL');
+          }
+
+          const existing = await qb.getOne();
           if (existing) {
             Object.assign(existing, {
-              valid_from: dto.valid_from || null,
-              valid_to: dto.valid_to || null,
               single_rate: dto.single_rate,
               double_rate: dto.double_rate,
               triple_rate: dto.triple_rate || null,
@@ -93,19 +121,28 @@ export class RoomTypeRatesService {
               infant_rate: dto.infant_rate || 0,
             });
             results.push(await this.rateRepo.save(existing));
+            continue;
           }
-        } else {
-          throw error;
         }
+        throw error;
       }
     }
     return results;
   }
 
-  async getRatesForRoomType(roomTypeId: string, rateType?: RateType): Promise<RoomTypeRate[]> {
+  async getRatesForRoomType(
+    roomTypeId: string,
+    rateType?: RateType,
+    viewer?: { role?: string; agent_type?: string },
+  ): Promise<RoomTypeRate[]> {
     const where: any = { room_type_id: roomTypeId, is_active: true };
     if (rateType) where.rate_type = rateType;
-    return this.rateRepo.find({ where, order: { meal_plan: 'ASC' } });
+    const rates = await this.rateRepo.find({ where, order: { meal_plan: 'ASC' } });
+    if (viewer?.role === 'agent') {
+      const tier = viewer.agent_type === 'local' ? RateType.LOCAL : RateType.OUTBOUND;
+      return rates.filter((r) => r.rate_type === RateType.RACK || r.rate_type === tier);
+    }
+    return rates;
   }
 
   async getHotelRateCards(hotelUserId: string, rateType?: string): Promise<RoomTypeRate[]> {
@@ -186,12 +223,12 @@ export class RoomTypeRatesService {
     child_with_bed_rate: number;
     child_no_bed_rate: number;
     infant_rate: number;
-    rate_card_id: string;
+    rate_card_id: string | null;
     rate_type: RateType;
     valid_from: string | null;
     valid_to: string | null;
   }> {
-    const today = bookingDate || new Date().toISOString().split('T')[0];
+    const today = bookingDate || todayString();
 
     // ── Try to find a valid rate card for the requested type ──
     // A rate card is valid on a date if:
@@ -247,9 +284,24 @@ export class RoomTypeRatesService {
           `Valid from: ${anyRate.valid_from || 'any'} to: ${anyRate.valid_to || 'any'}.`,
         );
       }
-      throw new BadRequestException(
-        `No rate card found for meal plan ${mealPlan} on this room type`,
-      );
+      const roomType = await this.roomTypeRepo.findOne({ where: { id: roomTypeId } });
+      if (roomType && mealPlan === MealPlan.EP && Number(roomType.base_price) > 0) {
+        if (![OccupancyType.SINGLE, OccupancyType.DOUBLE].includes(occupancy)) {
+          throw new BadRequestException(`${occupancy} occupancy is not available on the base rate`);
+        }
+        return {
+          base_rate: Number(roomType.base_price),
+          extra_bed_charge: 0,
+          child_with_bed_rate: 0,
+          child_no_bed_rate: 0,
+          infant_rate: 0,
+          rate_card_id: null,
+          rate_type: rateType,
+          valid_from: null,
+          valid_to: null,
+        };
+      }
+      throw new BadRequestException(`No rate card found for meal plan ${mealPlan} on this room type`);
     }
 
     // ── Resolve occupancy rate ──

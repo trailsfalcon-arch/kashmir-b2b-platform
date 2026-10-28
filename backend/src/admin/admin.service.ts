@@ -1,19 +1,22 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { NotificationsService } from '../notifications/notifications.service';
 import { HotelsService } from '../hotels/hotels.service';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { User, AgentType } from '../users/entities/user.entity';
 import { Hotel } from '../hotels/entities/hotel.entity';
 import { Booking } from '../bookings/entities/booking.entity';
-import { VerificationStatus, UserRole } from '../common/enums';
+import { VerificationStatus, UserRole, HotelStatus } from '../common/enums';
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
@@ -58,7 +61,9 @@ export class AdminService {
         .where("b.status IN ('confirmed', 'completed')")
         .getRawOne();
       totalRevenue = Number(revenueResult?.total || 0);
-    } catch (e) {}
+    } catch (e) {
+      this.logger.error(`Error calculating dashboard booking metrics: ${(e as Error).message}`, (e as Error).stack);
+    }
 
     return {
       agents: {
@@ -88,6 +93,8 @@ export class AdminService {
     status?: string;
     agent_type?: string;
     search?: string;
+    page?: number;
+    limit?: number;
   }) {
     const qb = this.userRepo
       .createQueryBuilder('u')
@@ -109,10 +116,21 @@ export class AdminService {
       );
     }
 
-    const agents = await qb.getMany();
+    const page = Math.max(1, Number(filters?.page) || 1);
+    const limit = filters?.limit ? Math.max(1, Number(filters.limit)) : undefined;
+
+    if (limit) {
+      qb.skip((page - 1) * limit).take(limit);
+    }
+
+    const [agents, total] = await qb.getManyAndCount();
 
     return {
-      count: agents.length,
+      count: total,
+      total,
+      page,
+      limit: limit || total,
+      total_pages: limit ? Math.ceil(total / limit) : 1,
       agents: agents.map((a) => ({
         id: a.id,
         name: a.name,
@@ -153,7 +171,9 @@ export class AdminService {
         .andWhere("b.status IN ('confirmed', 'completed')")
         .getRawOne();
       totalSpent = Number(spentResult?.total || 0);
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to fetch booking stats for agent ${agentId}: ${(e as Error).message}`);
+    }
 
     return {
       ...agent,
@@ -181,7 +201,9 @@ export class AdminService {
 
     try {
       await this.notifService.notifyAgentApproved(agent.id, agent.name);
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send agent approved notification for ${agent.id}: ${(e as Error).message}`);
+    }
 
     return saved;
   }
@@ -202,7 +224,9 @@ export class AdminService {
 
     try {
       await this.notifService.notifyAgentRejected(agent.id, reason);
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send agent rejected notification for ${agent.id}: ${(e as Error).message}`);
+    }
 
     return saved;
   }
@@ -219,7 +243,9 @@ export class AdminService {
 
     try {
       await this.notifService.notifyAgentTierChanged(agent.id, agentType);
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send agent tier changed notification for ${agent.id}: ${(e as Error).message}`);
+    }
 
     return saved;
   }
@@ -243,6 +269,8 @@ export class AdminService {
     status?: string;
     city?: string;
     search?: string;
+    page?: number;
+    limit?: number;
   }) {
     const qb = this.hotelRepo
       .createQueryBuilder('h')
@@ -264,10 +292,21 @@ export class AdminService {
       );
     }
 
-    const hotels = await qb.getMany();
+    const page = Math.max(1, Number(filters?.page) || 1);
+    const limit = filters?.limit ? Math.max(1, Number(filters.limit)) : undefined;
+
+    if (limit) {
+      qb.skip((page - 1) * limit).take(limit);
+    }
+
+    const [hotels, total] = await qb.getManyAndCount();
 
     return {
-      count: hotels.length,
+      count: total,
+      total,
+      page,
+      limit: limit || total,
+      total_pages: limit ? Math.ceil(total / limit) : 1,
       hotels: hotels.map((h) => ({
         id: h.id,
         hotel_name: h.hotel_name,
@@ -309,7 +348,9 @@ export class AdminService {
         .andWhere("b.status IN ('confirmed', 'completed')")
         .getRawOne();
       totalRevenue = Number(revenueResult?.total || 0);
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to fetch booking stats for hotel ${hotelId}: ${(e as Error).message}`);
+    }
 
     return {
       ...hotel,
@@ -345,15 +386,28 @@ export class AdminService {
     try {
       const hotel = await this.hotelRepo.findOne({ where: { id: result.hotel_id } });
       if (hotel) {
-        await this.notifService.notifyAgentApproved(hotel.user_id, `Category upgraded to ${result.requested_category}`);
+        await this.notifService.notifyUpgradeApproved(hotel.user_id, hotel.hotel_name, result.requested_category);
       }
-    } catch (e) {}
+    } catch (e) {
+      this.logger.warn(`Failed to send upgrade approved notification for hotel ${result.hotel_id}: ${(e as Error).message}`);
+    }
 
     return result;
   }
 
   async rejectUpgradeRequest(requestId: string, adminId: string, notes: string) {
-    return this.hotelsService.rejectUpgradeRequest(requestId, adminId, notes);
+    const result = await this.hotelsService.rejectUpgradeRequest(requestId, adminId, notes);
+
+    try {
+      const hotel = await this.hotelRepo.findOne({ where: { id: result.hotel_id } });
+      if (hotel) {
+        await this.notifService.notifyUpgradeRejected(hotel.user_id, hotel.hotel_name, notes);
+      }
+    } catch (e) {
+      this.logger.warn(`Failed to send upgrade rejected notification for hotel ${result.hotel_id}: ${(e as Error).message}`);
+    }
+
+    return result;
   }
 
   async lockHotelCategory(hotelId: string, category: string) {
@@ -449,11 +503,56 @@ export class AdminService {
 
     const saved = await this.userRepo.save(user);
 
+    await this.hotelRepo.update({ user_id: userId }, { status: HotelStatus.ACTIVE });
+
     try {
-      await this.notifService.notifyAgentApproved(user.id, user.name);
-    } catch (e) {}
+      await this.notifService.notifyHotelApproved(user.id, user.company_name || user.name);
+    } catch (e) {
+      this.logger.warn(`Failed to send hotel approved notification for ${user.id}: ${(e as Error).message}`);
+    }
 
     return saved;
+  }
+
+  async togglePortalChoice(hotelId: string) {
+    return this.hotelsService.togglePortalChoice(hotelId);
+  }
+
+  async toggleAgentsChoice(hotelId: string) {
+    return this.hotelsService.toggleAgentsChoice(hotelId);
+  }
+
+  async getAgentLeaderboard(limit = 10) {
+    const rows = await this.bookingRepo
+      .createQueryBuilder('b')
+      .select('b.agent_id', 'agent_id')
+      .addSelect('COUNT(*)', 'bookings')
+      .addSelect('COALESCE(SUM(b.final_total), 0)', 'volume')
+      .where("b.status IN ('confirmed', 'completed')")
+      .groupBy('b.agent_id')
+      .orderBy('volume', 'DESC')
+      .limit(Math.min(Number(limit) || 10, 50))
+      .getRawMany();
+
+    if (rows.length === 0) return { count: 0, agents: [] };
+
+    const ids = rows.map((r) => r.agent_id);
+    const users = await this.userRepo.find({ where: { id: In(ids) } });
+    const byId = new Map(users.map((u) => [u.id, u]));
+
+    return {
+      count: rows.length,
+      agents: rows.map((r) => {
+        const u = byId.get(r.agent_id);
+        return {
+          agent_id: r.agent_id,
+          name: u?.name,
+          company_name: u?.company_name,
+          bookings: Number(r.bookings),
+          volume: Number(r.volume),
+        };
+      }),
+    };
   }
 
   async rejectHotelUser(userId: string, reason: string) {
@@ -470,8 +569,10 @@ export class AdminService {
     const saved = await this.userRepo.save(user);
 
     try {
-      await this.notifService.notifyAgentRejected(user.id, reason);
-    } catch (e) {}
+      await this.notifService.notifyHotelRejected(user.id, reason);
+    } catch (e) {
+      this.logger.warn(`Failed to send hotel rejected notification for ${user.id}: ${(e as Error).message}`);
+    }
 
     return saved;
   }

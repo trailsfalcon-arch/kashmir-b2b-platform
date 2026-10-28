@@ -92,9 +92,17 @@ export class BookingsController {
     return this.bookingsService.markCheckOut(id, user.id);
   }
 
+  @Patch(':id/no-show')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL)
+  markNoShow(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
+    return this.bookingsService.markNoShow(id, user.id);
+  }
+
   // Cancel (agent, hotel, or admin)
   @Patch(':id/cancel')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AGENT, UserRole.HOTEL, UserRole.ADMIN)
   cancelBooking(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: any,
